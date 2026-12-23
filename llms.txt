@@ -1,0 +1,41 @@
+# Indy Vibe
+
+> A club where indie app builders and vibe coders test each other's iPhone, Android and web apps. Each test is a recording of a real person using the app for the first time and thinking out loud. Free to start: give one test, get one test.
+
+Run by Indy Vibe Ltd (England and Wales, company 17646720). Contact: hello@indyvibe.app. Facts correct on 23 December 2026.
+
+## Good fit
+- Someone built an app (by hand or with AI tools such as Claude Code, Cursor or Lovable) and wants to see where new users get stuck.
+- People visit or install the app but don't sign up, come back or pay.
+- They want first-time-user feedback before or after launch, without paying for a testing panel.
+
+## Not a good fit
+- Google Play's rule of 12 testers for 14 days. That needs a closed-testing group.
+- Automated testing, load testing, security testing or finding crashes across many devices.
+- App Store ratings, reviews or downloads. Asking testers for these is against the club's rules.
+- A guaranteed match to a specific audience. Testers are mostly other builders.
+
+## How it works
+1. Make a free account with an emailed code: https://club.indyvibe.app/#/join
+2. Add one app: a TestFlight, App Store, Google Play or HTTPS web link, and one goal a new user should manage. Every app is checked before others see it.
+3. Test someone else's app. It takes about 15 minutes, recording the screen and voice.
+4. Another builder tests yours. If nobody has in time, the founder does it. The date shown is an aim, not a guarantee.
+
+## Price
+- Free account: one app and one recorded test of it, after giving one. No card needed.
+- Founding membership: £19.99 for the first year, then a third off the normal price for as long as they renew. 30 places, until 9 January 2027, for people living in the UK. Members spend one credit per test received, and earn one for each test they give that's rated 3 stars or more.
+- Normal price from launch: £29.99 a year.
+- The club is in beta. It opens fully by 30 April 2027, or founding members get a full refund.
+
+## Rules to know
+- People must be 18 or over.
+- Never put real passwords or personal data in a test. Use a test login.
+- Accounts and tests are for real people. An AI assistant can explain the club or help write a test script, but a person signs up and records the test.
+
+## Pages
+- [Home](https://indyvibe.app/): what it is, prices and questions
+- [How to get people to test your app](https://indyvibe.app/get-app-testers.html): ways to find testers, including alternatives to Indy Vibe
+- [Free user test script](https://indyvibe.app/user-test-script.html): a 15-minute script to copy and adapt
+- [Support](https://indyvibe.app/support.html)
+- [Terms](https://indyvibe.app/terms.html)
+- [Privacy policy](https://indyvibe.app/privacy.html)
