@@ -23,7 +23,7 @@ Run by Indy Vibe Ltd (England and Wales, company 17646720). Contact: hello@indyv
 
 ## Price
 - Free account: one app and one recorded test of it, after giving one. No card needed.
-- Founding membership: £19.99 for the first year, then a third off the normal price for as long as they renew. 30 places, until 9 January 2027, for people living in the UK. Members spend one credit per test received, and earn one for each test they give that's rated 3 stars or more.
+- Founding membership: £19.99 for the first year, then a third off the normal price for as long as they renew. 30 places, open until they're all taken or the club opens, for people living in the UK. Members spend one credit per test received, and earn one for each test they give that's rated 3 stars or more.
 - Normal price from launch: £29.99 a year.
 - The club is in beta. It opens fully by 30 April 2027, or founding members get a full refund.
 
