@@ -17,7 +17,7 @@ Run by Indy Vibe Ltd (England and Wales, company 17646720). Contact: hello@indyv
 
 ## How it works
 1. Make a free account with an emailed code: https://club.indyvibe.app/#/join
-2. Add one app: a TestFlight, App Store, Google Play or HTTPS web link, and one goal a new user should manage. Every app is checked before others see it.
+2. Add one app: a TestFlight, App Store, Google Play or HTTPS web link, or a clickable prototype (such as Figma), and one goal a new user should manage. Every app is checked before others see it.
 3. Test someone else's app. It takes about 15 minutes, recording the screen and voice.
 4. Another builder tests yours. If nobody has in time, the founder does it. The date shown is an aim, not a guarantee.
 
