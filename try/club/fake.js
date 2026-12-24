@@ -15,9 +15,11 @@
 
   // Apps waiting for a tester. Both open the same made-up website.
   var LINK = new URL('demo/tip-split/index.html', T.root && location.origin + T.root).href;
-  var SCRIPT = { intro: 'You have just had dinner with two friends. The bill is £64 and you want to leave a fair tip.',
-    tasks: [{ goal: 'Work out what each of the three of you owes, including a tip.', ask_ease: true }, { goal: 'One friend only had a starter. Make the split fairer for them.', ask_ease: true }, { goal: 'Send the result to your friends.', ask_ease: false }],
-    final_question: 'What would make you use this instead of your phone\'s calculator?', value_question: 'Would you pay £1.99 once for this? Why or why not?' };
+  var LOOK = 'Before you tap or click anything, look at the first screen. What is this for, who is it for, and what would you do first?';
+  var SWITCH = 'Next time you need this, would you use it, stick with what you do now, or use something else? Any answer is fine. What\'s the main reason?';
+  var SCRIPT = { intro: 'You\'re out for dinner with two friends, and one of them shows you this.',
+    tasks: [{ goal: LOOK, ask_ease: false }, { goal: 'When did you last split a bill with friends? Say what you did, what you used and anything you paid for. If it never comes up, say so.', ask_ease: false }, { goal: 'The bill is £64 for the three of you, and you want to leave a fair tip. Work out what each of you owes. Stop when you could tell your friends.', ask_ease: true }],
+    final_question: SWITCH, value_question: 'At £1.99 once, would you buy this or stick with what you do now? What decides it?' };
   var QUEUE = {
     r_laptop: { app: { name: 'Tip Split', platform: 'web_desktop', category: 'Finance' }, devices: ['laptop'], best_fit: true },
     r_phone: { app: { name: 'Tip Split Mobile', platform: 'web_mobile', category: 'Finance' }, devices: ['iphone', 'android'], best_fit: true } };
@@ -26,8 +28,8 @@
   // The test of their app that arrives: a recording of a made-up bin reminder app (sample-test.mp4, times from make_sample_test.swift).
   var SAMPLE = window.IV_SAMPLE;
   var sampleScript = function (app) { return { intro: 'You keep forgetting which bin goes out, and when.',
-    tasks: [{ goal: 'First impression: before you tap or click anything, what is this for, and who is it for?', ask_ease: false }, { goal: 'Set up a reminder for your recycling, which goes every 2 weeks.', ask_ease: true }, { goal: 'Find out what it costs, if anything. Would you pay that? Why or why not?', ask_ease: true }],
-    final_question: 'One thing you liked, one thing that annoyed you.', value_question: 'Would you pay £2.99 a year for ' + app.name + '? Why or why not?' }; };
+    tasks: [{ goal: LOOK, ask_ease: false }, { goal: 'When did you last forget which bin to put out? Say what you did, what you used and anything you paid for. If it never comes up, say so.', ask_ease: false }, { goal: 'Your recycling goes every 2 weeks. Make sure you won\'t miss it. Stop when you\'re sure you\'ll be reminded.', ask_ease: true }],
+    final_question: SWITCH, value_question: 'At £2.99 a year, would you buy ' + app.name + ' or stick with what you do now? What decides it?' }; };
 
   var current = function () { return db.mine.filter(function (a) { return ['claimed', 'recording'].indexOf(a.status) >= 0; })[0]; };
   var briefing = function (a) { var q = QUEUE[a.request_id];

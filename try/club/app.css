@@ -123,3 +123,4 @@ body.testing .beta-bar, body.testing .proto-bar, body.testing .preview-bar, body
 }
 .preview-bar .row { justify-content: center; }
 main > .row { margin-bottom: 16px; }
+.example { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; margin: 10px 0; font-size: .875rem; } .example p { margin: 0 0 4px; } .more-examples { margin: 0 0 12px; }
