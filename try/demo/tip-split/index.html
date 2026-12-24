@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Tip Split</title>
+<!-- A made-up "vibe-coded" web app for prototype tests. It has a few deliberate rough edges for testers to find. -->
+<style>
+body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
+.wrap{max-width:420px;margin:40px auto;padding:24px;background:#1e293b;border-radius:16px}
+h1{margin:0 0 4px;font-size:28px}label{display:block;margin:14px 0 4px;font-size:14px;color:#94a3b8}
+input,select{width:100%;padding:10px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;font-size:16px;box-sizing:border-box}
+.out{margin-top:18px;padding:14px;border-radius:10px;background:#0f172a;font-size:20px}
+.menu{float:right;background:none;border:0;color:#94a3b8;font-size:22px;cursor:pointer}
+.sheet{display:none;margin-top:10px;background:#334155;border-radius:8px;padding:8px}.sheet button{display:block;width:100%;text-align:left;background:none;border:0;color:#e2e8f0;padding:8px;cursor:pointer}
+.people div{display:flex;gap:6px;margin-top:6px}.people input{flex:1}
+.toast{margin-top:10px;color:#86efac;min-height:1.5em}
+</style></head><body><div class="wrap">
+<button class="menu" aria-label="More" onclick="sheet.style.display=sheet.style.display==='block'?'none':'block'">⋯</button>
+<h1>Tip Split</h1><p style="color:#94a3b8;margin:0">Split any bill in seconds.</p>
+<div class="sheet" id="sheet"><button onclick="share()">Share result</button><button onclick="uneven.hidden=!uneven.hidden">Uneven split</button><button onclick="alert('Tip Split Pro: £1.99 once. Coming soon!')">Go Pro</button></div>
+<label for="bill">Bill (£)</label><input id="bill" inputmode="decimal" value="0">
+<label for="tip">Tip</label><select id="tip"><option value="0">No tip</option><option value="10" selected>10%</option><option value="15">15%</option><option value="20">20%</option></select>
+<label for="n">People</label><input id="n" type="number" min="1" value="2">
+<div class="people" id="uneven" hidden><label>Shares (1 = full, 0.5 = half)</label></div>
+<div class="out" id="out">£0.00 each</div><div class="toast" id="toast"></div></div>
+<script>
+const $=id=>document.getElementById(id);
+function shares(){const n=Math.max(1,+$('n').value||1);const box=$('uneven');while(box.querySelectorAll('div').length<n){const d=document.createElement('div');d.innerHTML='<input value="1" aria-label="Share">';box.appendChild(d)}while(box.querySelectorAll('div').length>n)box.lastChild.remove();return [...box.querySelectorAll('input')].map(i=>+i.value||0)}
+function calc(){const total=(+$('bill').value||0)*(1+(+$('tip').value)/100);const s=shares();const sum=s.reduce((a,b)=>a+b,0)||1;
+$('out').textContent=$('uneven').hidden?`£${(total/s.length).toFixed(2)} each`:s.map((x,i)=>`Person ${i+1}: £${(total*x/sum).toFixed(2)}`).join(' · ')}
+function share(){navigator.clipboard?.writeText('Tip Split: '+$('out').textContent);$('toast').textContent='Copied! Paste it in your group chat.'}
+document.addEventListener('input',calc);calc();
+</script></body></html>

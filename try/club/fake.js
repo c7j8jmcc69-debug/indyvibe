@@ -1,0 +1,153 @@
+// Practice copy: stands in for the club's server. Loaded before app.js. No request ever leaves the browser:
+// calls to /api/ are answered here from made-up data, and anything else is refused.
+(function () {
+  'use strict';
+  var T = window.IV_TRY; var DAY = 86400000;
+  var iso = function (d) { return new Date(Date.now() + (d || 0) * DAY).toISOString(); };
+  var LABEL = { ios: 'iPhone app', android: 'Android app', web_mobile: 'Website on a phone', web_desktop: 'Website on a laptop' };
+  var fresh = function () { return { me: null, profile: {}, apps: [], requests: [], mine: [], ledger: [], tickets: [], stage: 'new', n: 1 }; };
+  var db; try { db = JSON.parse(sessionStorage.getItem(T.KEY)) || fresh(); } catch (e) { db = fresh(); }
+  var keep = function () { try { sessionStorage.setItem(T.KEY, JSON.stringify(db)); } catch (e) { /* private browsing */ } };
+  var id = function (p) { db.n += 1; return p + '_try' + db.n; };
+  var balance = function () { return db.ledger.reduce(function (t, l) { return t + l.delta; }, 0); };
+  var fail = function (status, error) { throw { status: status, error: error }; };
+  var sunday = function () { var d = new Date(Date.now() + 4 * DAY); while (d.getDay() !== 0) d = new Date(d.getTime() + DAY); return d.toISOString().slice(0, 10); };
+
+  // Apps waiting for a tester. Both open the same made-up website.
+  var LINK = new URL('demo/tip-split/index.html', T.root && location.origin + T.root).href;
+  var SCRIPT = { intro: 'You have just had dinner with two friends. The bill is £64 and you want to leave a fair tip.',
+    tasks: [{ goal: 'Work out what each of the three of you owes, including a tip.', ask_ease: true }, { goal: 'One friend only had a starter. Make the split fairer for them.', ask_ease: true }, { goal: 'Send the result to your friends.', ask_ease: false }],
+    final_question: 'What would make you use this instead of your phone\'s calculator?', value_question: 'Would you pay £1.99 once for this? Why or why not?' };
+  var QUEUE = {
+    r_laptop: { app: { name: 'Tip Split', platform: 'web_desktop', category: 'Finance' }, devices: ['laptop'], best_fit: true },
+    r_phone: { app: { name: 'Tip Split Mobile', platform: 'web_mobile', category: 'Finance' }, devices: ['iphone', 'android'], best_fit: true } };
+  Object.keys(QUEUE).forEach(function (k) { var a = QUEUE[k].app; a.platform_label = LABEL[a.platform]; a.icon = null; a.tagline = 'Split any bill in seconds.'; });
+
+  // The test of their app that arrives: a recording of a made-up bin reminder app (sample-test.mp4, times from make_sample_test.swift).
+  var SAMPLE = window.IV_SAMPLE;
+  var sampleScript = function (app) { return { intro: 'You keep forgetting which bin goes out, and when.',
+    tasks: [{ goal: 'First impression: before you tap or click anything, what is this for, and who is it for?', ask_ease: false }, { goal: 'Set up a reminder for your recycling, which goes every 2 weeks.', ask_ease: true }, { goal: 'Find out what it costs, if anything. Would you pay that? Why or why not?', ask_ease: true }],
+    final_question: 'One thing you liked, one thing that annoyed you.', value_question: 'Would you pay £2.99 a year for ' + app.name + '? Why or why not?' }; };
+
+  var current = function () { return db.mine.filter(function (a) { return ['claimed', 'recording'].indexOf(a.status) >= 0; })[0]; };
+  var briefing = function (a) { var q = QUEUE[a.request_id];
+    return { id: a.id, request_id: a.request_id, status: a.status, claimed_at: a.claimed_at, submit_by: a.submit_by, minutes: 10, script: SCRIPT, on_hold: false, app: Object.assign({ link: LINK }, q.app) }; };
+  var firstApp = function () { return db.apps[0]; };
+  var firstTest = function (app) {
+    if (app !== firstApp()) return null;
+    var ready = db.requests.filter(function (r) { return r.first_test; })[0];
+    if (ready) return { status: 'ready', tester: 'Sam', path: '#/request/' + ready.id };
+    if (!db.mine.some(function (a) { return a.status !== 'claimed' && a.status !== 'released'; })) return { status: 'locked' };
+    return { status: 'waiting', with: 'anyone', due: sunday() };
+  };
+  var appOut = function (a) { return Object.assign({ icon: null, tagline: null, goal: null, resting: false, tests_done: db.requests.filter(function (r) { return r.app_id === a.id; }).reduce(function (t, r) { return t + r.assignments.length; }, 0), first_test: firstTest(a) }, a); };
+  var reqOut = function (r) { var app = db.apps.filter(function (a) { return a.id === r.app_id; })[0] || { id: r.app_id, name: 'Removed app', platform_label: '', category: '' };
+    return { id: r.id, first_test: !!r.first_test, app: { id: app.id, name: app.name, platform: app.platform, platform_label: app.platform_label, category: app.category }, script: r.script, best_if: r.best_if || null, slots: r.slots, reopens: 0,
+      status: r.status, created_at: r.created_at, filled: r.assignments.length, delivered: r.assignments.length, to_watch: r.assignments.filter(function (a) { return !a.rating; }).length, task_count: r.script.tasks.length }; };
+  var findApp = function (x) { return db.apps.filter(function (a) { return a.id === x; })[0] || fail(404, 'App not found.'); };
+
+  // What the bar's "skip ahead" button does: send the test they gave, then bring theirs.
+  var skipAhead = function () {
+    var app = firstApp(); if (!app) return;
+    var rid = id('r'); app.status = 'approved';
+    db.requests.unshift({ id: rid, app_id: app.id, first_test: 1, script: sampleScript(app), slots: 1, status: 'closed', created_at: iso(-3),
+      assignments: [{ id: id('s'), status: 'delivered', tester_name: 'Sam', tester_about: '25–34, tries new apps every month', claimed_at: iso(-1), rating: null,
+        recording: Object.assign({ id: id('v'), status: 'complete', path: 'browser', device_info: {}, start_offset_ms: 0 }, SAMPLE) }] });
+    db.mine.forEach(function (a) { if (a.status === 'delivered') { a.status = 'rated'; a.rating = { stars: 5, source: 'builder' }; db.ledger.unshift({ created_at: iso(), delta: 1, label: 'Your test of ' + QUEUE[a.request_id].app.name + ' was rated 5 stars' }); } });
+    db.stage = 'arrived'; keep(); showSkip();
+    if (location.hash === '#/build') window.dispatchEvent(new Event('hashchange')); else location.hash = '#/build';
+  };
+  var skipBtn = T.bar.querySelector('.try-skip');
+  var showSkip = function () { var on = db.stage === 'sent' && !!firstApp(); skipBtn.hidden = !on; skipBtn.textContent = 'Skip ahead to the day your test arrives'; };
+  skipBtn.onclick = skipAhead;
+
+  // Nothing is recorded here: they're already recording this test. Pretend it was, and send it.
+  var pretendSend = function () {
+    var a = current(); if (!a) return;
+    a.status = 'delivered'; db.stage = db.stage === 'new' ? 'sent' : db.stage; try { localStorage.removeItem('iv-do-' + a.id); } catch (e) { /* ignore */ } keep(); showSkip();
+    var m = document.getElementById('main');
+    document.body.classList.remove('testing');
+    m.innerHTML = '<section class="card stack" style="max-width:560px;margin:0 auto"><h1>We\'ll skip the recording</h1><p>In the real club you\'d now record your screen and voice while you try ' + QUEUE[a.request_id].app.name + ', for about 10 minutes, then send it.</p>' +
+      '<p><strong>In this practice copy, we\'ve pretended you did. Your test has been sent.</strong></p><div><a class="btn lime" href="#/build">Carry on</a></div></section>';
+    window.scrollTo(0, 0);
+  };
+  document.addEventListener('click', function (ev) {
+    var t = ev.target.closest && ev.target.closest('#go,[data-start],#mic,#file,#up-other'); if (!t || !/^#\/do\//.test(location.hash)) return;
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    if (t.id === 'mic') { var s = document.getElementById('mic-state'); s.innerHTML = '<span class="chip ok">✓ We can hear you</span> <span class="muted">(pretend: your microphone wasn\'t used)</span>'; t.dataset.ok = '1'; ready(); return; }
+    if (t.id === 'file') { window.tryNote('Uploading is switched off in this practice copy.'); return; }
+    pretendSend();
+  }, true);
+  var ready = function () { // the real button waits for a real microphone check, so ours decides instead
+    var go = document.getElementById('go'); var mic = document.getElementById('mic'); if (!go || !mic) return;
+    go.disabled = !(mic.dataset.ok && Array.prototype.every.call(document.querySelectorAll('.bc'), function (c) { return c.checked; }));
+  };
+  document.addEventListener('change', function (ev) { if (ev.target.classList && ev.target.classList.contains('bc')) setTimeout(ready, 0); });
+
+  var routes = [
+    ['GET', /^\/api\/info$/, function () { return { beta: false, club_opens: '2027-04-30T00:00:00.000Z', signups: true, first_test_by: sunday() }; }],
+    ['POST', /^\/api\/auth\/start$/, function (m, b) {
+      if (!/^\S+@\S+\.\S+$/.test(String(b.email || '').trim())) fail(400, 'That email address doesn\'t look right.');
+      if (b.signup) { if (!String(b.signup.first_name || '').trim()) fail(400, 'Add your first name.'); if (!b.signup.agree) fail(400, 'Tick the box to accept the terms.'); if (!b.signup.devices.length) fail(400, 'Tick at least one thing you can test on.');
+        db.pending = { first_name: b.signup.first_name.trim(), devices: b.signup.devices }; }
+      setTimeout(function () { ['j-dev', 'devcode'].forEach(function (x) { var p = document.getElementById(x); if (p) { p.hidden = false; p.textContent = 'Practice copy: no email is sent. Your code is 123456.'; } }); }, 50);
+      return { ok: true }; }],
+    ['POST', /^\/api\/auth\/verify$/, function (m, b) {
+      if (String(b.code).trim() !== '123456') fail(400, 'That code isn\'t right. In this practice copy it\'s always 123456.');
+      if (!db.me) { var p = db.pending || { first_name: 'Pat', devices: ['iphone', 'laptop'] };
+        db.me = { id: 'm_try', email: String(b.email).trim(), first_name: p.first_name, devices: p.devices, plan: db.paid ? 'member' : 'free', founding: !!db.paid, is_owner: false, membership_ends_at: null }; }
+      db.out = false; return { ok: true }; }],
+    ['POST', /^\/api\/auth\/logout$/, function () { db.out = true; return { ok: true }; }],
+    ['GET', /^\/api\/me$/, function () { return { member: db.me, balance: balance(), profile: db.profile }; }],
+    ['PUT', /^\/api\/me$/, function (m, b) { if (!String(b.first_name || '').trim()) fail(400, 'Add your first name.'); db.me.first_name = b.first_name.trim(); db.me.devices = b.devices; db.profile = b.profile || {}; return { ok: true }; }],
+    ['DELETE', /^\/api\/me$/, function () { db = fresh(); return { ok: true }; }],
+    ['GET', /^\/api\/apps$/, function () { return { apps: db.apps.map(appOut), first_used: db.requests.some(function (r) { return r.first_test; }) }; }],
+    ['POST', /^\/api\/apps$/, function (m, b) {
+      if (db.me.plan === 'free' && db.apps.length) fail(403, 'A free account has one app. Membership adds more.');
+      var a = { id: id('a'), name: b.name.trim(), platform: b.platform, platform_label: b.prototype ? LABEL[b.platform].replace('Website', 'Prototype') : LABEL[b.platform], category: b.category, link: b.link, tagline: b.tagline || null, goal: b.goal, status: 'pending', created_at: iso() };
+      db.apps.push(a); return { app: appOut(a) }; }],
+    ['PUT', /^\/api\/apps\/([\w-]+)$/, function (m, b) { var a = findApp(m[1]); a.tagline = b.tagline || null; if ('goal' in b) a.goal = b.goal; return { app: appOut(a) }; }],
+    ['POST', /^\/api\/apps\/([\w-]+)\/(pause|resume)$/, function (m) { findApp(m[1]).resting = m[2] === 'pause'; return { ok: true }; }],
+    ['PUT', /^\/api\/apps\/([\w-]+)\/icon$/, function () { return { ok: true }; }],
+    ['DELETE', /^\/api\/apps\/([\w-]+)$/, function (m) { db.apps = db.apps.filter(function (a) { return a.id !== m[1]; }); return { released: 0 }; }],
+    ['GET', /^\/api\/requests$/, function () { return { requests: db.requests.map(reqOut) }; }],
+    ['POST', /^\/api\/requests$/, function (m, b) {
+      if (balance() < b.slots) fail(409, 'You have ' + balance() + ' credit' + (balance() === 1 ? '' : 's') + '. Give a test to earn more, or ask for fewer testers.');
+      if (!String(b.script.intro || '').trim()) fail(400, 'Add an intro: the situation the tester imagines.');
+      var a = findApp(b.app_id); var r = { id: id('r'), app_id: a.id, script: b.script, best_if: b.best_if, slots: b.slots, status: 'open', created_at: iso(), assignments: [] };
+      db.requests.unshift(r); db.ledger.unshift({ created_at: iso(), delta: -b.slots, label: 'Test of ' + a.name + ' requested' }); return { request: { id: r.id } }; }],
+    ['GET', /^\/api\/requests\/([\w-]+)$/, function (m) { var r = db.requests.filter(function (x) { return x.id === m[1]; })[0] || fail(404, 'Test not found.');
+      return { request: reqOut(r), app: appOut(db.apps.filter(function (a) { return a.id === r.app_id; })[0] || { id: r.app_id, name: 'Removed app', platform_label: '', status: 'approved' }), assignments: r.assignments }; }],
+    ['POST', /^\/api\/requests\/([\w-]+)\/cancel$/, function (m) { var r = db.requests.filter(function (x) { return x.id === m[1]; })[0]; r.status = 'cancelled'; db.ledger.unshift({ created_at: iso(), delta: r.slots, label: 'Unused credits returned' }); return { released: r.slots }; }],
+    ['GET', /^\/api\/queue$/, function (m, b, q) { var d = q.get('device'); var cur = current(); var taken = db.mine.filter(function (a) { return a.status !== 'released'; }).map(function (a) { return a.request_id; });
+      return { current: cur ? briefing(cur) : null, items: db.me.devices.indexOf(d) < 0 ? [] : Object.keys(QUEUE).filter(function (k) { return QUEUE[k].devices.indexOf(d) >= 0 && taken.indexOf(k) < 0; }).map(function (k) {
+        return { request_id: k, app: QUEUE[k].app, minutes: 10, task_count: 3, intro: SCRIPT.intro, best_fit: QUEUE[k].best_fit, house: false }; }) }; }],
+    ['POST', /^\/api\/queue\/([\w-]+)\/claim$/, function (m) { if (current()) fail(409, 'You already have a test in progress.'); var a = { id: id('s'), request_id: m[1], status: 'claimed', claimed_at: iso(), submit_by: iso(5), rating: null }; db.mine.unshift(a); return { assignment: briefing(a) }; }],
+    ['GET', /^\/api\/assignments\/current$/, function () { var c = current(); return { assignment: c ? briefing(c) : null }; }],
+    ['GET', /^\/api\/assignments\/mine$/, function () { return { tests: db.mine.map(function (a) { return { id: a.id, app: QUEUE[a.request_id].app, status: a.status, claimed_at: a.claimed_at, rating: a.rating, recording: null }; }) }; }],
+    ['GET', /^\/api\/assignments\/([\w-]+)$/, function (m) { var a = db.mine.filter(function (x) { return x.id === m[1]; })[0] || fail(404, 'Test not found.'); return { assignment: briefing(a) }; }],
+    ['POST', /^\/api\/assignments\/([\w-]+)\/release$/, function (m) { db.mine.forEach(function (a) { if (a.id === m[1]) a.status = 'released'; }); return { ok: true }; }],
+    ['POST', /^\/api\/assignments\/([\w-]+)\/rating$/, function (m, b) { db.requests.forEach(function (r) { r.assignments.forEach(function (a) { if (a.id === m[1]) { a.rating = { stars: b.stars, will_change: b.will_change, note: b.note }; a.status = 'rated'; } }); }); return b.stars >= 3 ? { credited: true } : { replaced: true }; }],
+    ['GET', /^\/api\/credits$/, function () { return { balance: balance(), ledger: db.ledger, house: false }; }],
+    ['GET', /^\/api\/support$/, function () { return { tickets: db.tickets }; }],
+    ['POST', /^\/api\/support$/, function (m, b) { if (!String(b.subject || '').trim() || !String(b.text || '').trim()) fail(400, 'Add a subject and a message.'); db.tickets.unshift({ id: id('t'), subject: b.subject, state: 'open', updated_at: iso(), messages: [{ from: 'You', at: iso(), text: b.text }] }); return { ok: true }; }],
+    ['POST', /^\/api\/support\/([\w-]+)\/reply$/, function (m, b) { db.tickets.forEach(function (t) { if (t.id === m[1]) t.messages.push({ from: 'You', at: iso(), text: b.text }); }); return { ok: true }; }],
+    ['POST', /^\/api\/(reports|blocks|assignments\/[\w-]+\/appeal)$/, function () { return { ok: true }; }],
+  ];
+  var answer = function (status, body) { return new Response(JSON.stringify(body), { status: status, headers: { 'content-type': 'application/json' } }); };
+  window.fetch = function (input, opts) {
+    var u = new URL(typeof input === 'string' ? input : input.url, location.origin); var method = ((opts && opts.method) || 'GET').toUpperCase();
+    if (u.pathname.indexOf('/api/') !== 0) return Promise.reject(new TypeError('Switched off in the practice copy'));
+    return new Promise(function (ok) { setTimeout(function () {
+      try {
+        if (!/^\/api\/(info|auth\/)/.test(u.pathname) && (!db.me || db.out)) { ok(answer(401, { error: 'Sign in first.' })); return; }
+        var body = {}; if (opts && typeof opts.body === 'string') body = JSON.parse(opts.body);
+        for (var i = 0; i < routes.length; i++) { var m = routes[i][0] === method && routes[i][1].exec(u.pathname); if (m) { var out = routes[i][2](m, body, u.searchParams); keep(); showSkip(); ok(answer(200, out)); return; } }
+        ok(answer(404, { error: 'That part isn\'t in the practice copy.' }));
+      } catch (e) { ok(e && e.status ? answer(e.status, { error: e.error }) : answer(500, { error: 'Something went wrong in the practice copy.' })); if (!e || !e.status) console.error(e); }
+    }, 120); });
+  };
+  window.XMLHttpRequest = function () { throw new TypeError('Switched off in the practice copy'); };
+  if (navigator.sendBeacon) navigator.sendBeacon = function () { return false; };
+  showSkip();
+})();

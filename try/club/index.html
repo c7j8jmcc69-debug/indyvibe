@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="same-origin">
+<title>Indy Vibe</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="beta-bar" role="note" hidden><strong>Beta.</strong> Things may change or break. A membership year starts only when the club opens. If something goes wrong, tell us from Account › Get help.</div>
+<div class="proto-bar" role="note" hidden>Running on this Mac. Nothing here is real: no emails, no payments, made-up members.</div>
+<div class="preview-bar" id="preview-bar" role="region" aria-label="Preview" hidden></div>
+<header class="top" id="top" hidden>
+  <a class="brand" href="#/build"><img src="favicon.svg" alt="" width="28" height="28"> Indy Vibe</a>
+  <nav aria-label="Main">
+    <a href="#/build" data-nav="build">Build</a>
+    <a href="#/test" data-nav="test">Test</a>
+    <a href="#/credits" data-nav="credits">Credits <span class="pill" id="bal">0</span></a>
+    <a href="#/account" data-nav="account">Account</a>
+    <a href="#/owner" data-nav="owner" id="nav-owner" hidden>Owner</a>
+  </nav>
+  <div class="who"><span id="who-name"></span> <button class="link" id="signout">Sign out</button></div>
+</header>
+<main id="main" tabindex="-1"></main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="../try.js"></script>
+<script src="sample-test.js"></script>
+<script src="fake.js"></script>
+<script src="recorder.js"></script>
+<script src="free-audio.js"></script>
+<script src="free.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
