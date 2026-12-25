@@ -105,7 +105,7 @@
     ['DELETE', /^\/api\/me$/, function () { db = fresh(); return { ok: true }; }],
     ['GET', /^\/api\/apps$/, function () { return { apps: db.apps.map(appOut), first_used: db.requests.some(function (r) { return r.first_test; }) }; }],
     ['POST', /^\/api\/apps$/, function (m, b) {
-      if (db.me.plan === 'free' && db.apps.length) fail(403, 'A free account has one app. Membership adds more.');
+      if (db.me.plan === 'free' && db.apps.length) fail(403, 'Free membership includes one app. Full membership adds more.');
       var a = { id: id('a'), name: b.name.trim(), platform: b.platform, platform_label: b.prototype ? LABEL[b.platform].replace('Website', 'Prototype') : LABEL[b.platform], category: b.category, link: b.link, tagline: b.tagline || null, goal: b.goal, status: 'pending', created_at: iso() };
       db.apps.push(a); return { app: appOut(a) }; }],
     ['PUT', /^\/api\/apps\/([\w-]+)$/, function (m, b) { var a = findApp(m[1]); a.tagline = b.tagline || null; if ('goal' in b) a.goal = b.goal; return { app: appOut(a) }; }],

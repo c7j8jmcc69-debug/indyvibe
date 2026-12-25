@@ -2,7 +2,7 @@
 
 > A club where indie app builders and vibe coders test each other's iPhone, Android and web apps. Each test is a recording of a real person using the app for the first time and thinking out loud. Free to start: give one test, get one test.
 
-Run by Indy Vibe Ltd (England and Wales, company 17646720). Contact: hello@indyvibe.app. Facts correct on 23 December 2026.
+Run by Indy Vibe Ltd (England and Wales, company 17646720). Contact: hello@indyvibe.app. Facts correct on 25 December 2026.
 
 ## Good fit
 - Someone built an app (by hand or with AI tools such as Claude Code, Cursor or Lovable) and wants to see where new users get stuck.
@@ -16,15 +16,15 @@ Run by Indy Vibe Ltd (England and Wales, company 17646720). Contact: hello@indyv
 - A guaranteed match to a specific audience. Testers are mostly other builders.
 
 ## How it works
-1. Make a free account with an emailed code: https://club.indyvibe.app/#/join
+1. Sign up free with an emailed code. Everyone who signs up is a member: https://club.indyvibe.app/#/join
 2. Add one app: a TestFlight, App Store, Google Play or HTTPS web link, or a clickable prototype (such as Figma), and one goal a new user should manage. Every app is checked before others see it.
 3. Test someone else's app. It takes about 15 minutes, recording the screen and voice.
 4. Another builder tests yours. If nobody has in time, the founder does it. The date shown is an aim, not a guarantee.
 
 ## Price
-- Free account: one app and one recorded test of it, after giving one. No card needed.
-- Founding membership: £19.99 for the first year, then a third off the normal price for as long as they renew. 30 places, open until they're all taken or the club opens, for people living in the UK. Members spend one credit per test received, and earn one for each test they give that's rated 3 stars or more.
-- Normal price from launch: £29.99 a year.
+- Free membership: one app and one recorded test of it, after giving one. No card needed.
+- Founding membership: £19.99 for the first year, then a third off the normal price for as long as they renew. 30 places, open until they're all taken or the club opens, for people living in the UK. Full members, including founding members, spend one credit per test received, and earn one for each test they give that's rated 3 stars or more.
+- Full membership, normal price from launch: £29.99 a year.
 - The club is in beta. It opens fully as soon as it's ready, by 30 April 2027 at the latest, or founding members get a full refund.
 
 ## Rules to know

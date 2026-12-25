@@ -104,7 +104,7 @@ async function refreshMe() {
 
 // ---------- router ----------
 const routes = [
-  [/^#\/signin$/, viewSignIn, false], [/^#\/join$/, viewJoin, false], [/^#\/more$/, viewMore], [/^#\/build$/, viewBuild], [/^#\/new$/, viewNewTest], [/^#\/request\/([\w-]+)$/, viewResults],
+  [/^#\/signin$/, viewSignIn, false], [/^#\/join$/, viewJoin, false], [/^#\/testers$/, viewTesters, false], [/^#\/panel$/, viewPanel], [/^#\/more$/, viewMore], [/^#\/build$/, viewBuild], [/^#\/new$/, viewNewTest], [/^#\/request\/([\w-]+)$/, viewResults],
   [/^#\/test$/, viewQueue], [/^#\/do\/([\w-]+)$/, viewDoTest], [/^#\/credits$/, viewCredits], [/^#\/owner$/, viewOwner],
   [/^#\/account$/, viewAccount], [/^#\/practice$/, viewPractice], [/^#\/free$/, viewFreeList], [/^#\/free\/([\w-]+)$/, viewFree],
 ];
@@ -140,14 +140,14 @@ async function route() {
   if (cleanup) { try { await cleanup(); } catch { /* ignore */ } cleanup = null; }
   const hash = location.hash.split('?')[0] || '#/build';
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
-  if (!state.me && !['#/signin', '#/join'].includes(hash)) {
+  if (!state.me && !['#/signin', '#/join', '#/testers'].includes(hash)) {
     try { await refreshMe(); } catch { location.hash = '#/signin'; return; }
   }
   for (const [re, view, auth = true] of routes) {
     const m = re.exec(hash);
     if (!m) continue;
     $$('[data-nav]').forEach((a) => a.toggleAttribute('aria-current', false));
-    const nav = hash.split('/')[1]; const navEl = $(`[data-nav="${{ new: 'build', request: 'build', more: 'build', do: 'test', free: 'owner', practice: 'owner' }[nav] || nav}"]`);
+    const nav = hash.split('/')[1]; const navEl = $(`[data-nav="${{ new: 'build', request: 'build', more: 'build', do: 'test', free: 'owner', practice: 'owner', panel: 'owner' }[nav] || nav}"]`);
     if (navEl) navEl.setAttribute('aria-current', 'page');
     main.innerHTML = '<p class="muted">Loading…</p>';
     try { await view(m, params); autoGrow(main); if ($('#pv-start')) $('#pv-start').onclick = () => preview.set(DEVICE_SETS[0][0], '#/test'); } catch (e) {
@@ -181,7 +181,7 @@ async function viewSignIn() {
         <p class="note small" id="devcode" hidden></p>
         <div class="row"><button type="submit">Sign in</button><button type="button" class="link" id="back">Use a different email</button></div>
       </form>
-      <p id="to-join" hidden>New here? <a href="#/join"><strong>Make a free account</strong></a> and get your app tested.</p>
+      <p id="to-join" hidden>New here? <a href="#/join"><strong>Join free</strong></a> and get your app tested.</p>
       ${location.search.includes('signin=expired') ? '<p class="note small">That sign-in link has expired or was already used. Ask for a new code below.</p>' : ''}
       <div class="card small" id="shortcuts" ${LOCAL ? '' : 'hidden'}><strong>Local sample members.</strong> Sign in as:
         <div class="row" style="margin-top:8px">
@@ -241,12 +241,12 @@ async function viewJoin() {
     <button type="submit" class="lime">Email me a code</button></form>
   <form id="jc" class="card stack" hidden novalidate><img class="mascot" src="indy-envelope.png" alt=""><p>We've sent a 6-digit code to <strong id="j-to"></strong>. It works for 15 minutes.</p>
     <div class="field"><label for="j-code">Code</label><input id="j-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"><p class="hint" id="j-dev"></p></div>
-    <div class="row"><button type="submit">Make my account</button><button type="button" class="link" id="j-back">Change my details</button></div></form>
-  <section class="card"><h2>What's free, and what isn't</h2><ul>
-    <li><strong>Free:</strong> one app, one recorded test of it once you've given one, and testing as many other apps as you like.</li>
-    <li><strong>Membership:</strong> more apps, and more tests of them. You pay with credits, and earn one for each test you give that's rated 3 stars or more. Free accounts earn credits too, but only members can spend them.</li></ul>
+    <div class="row"><button type="submit">Become a member</button><button type="button" class="link" id="j-back">Change my details</button></div></form>
+  <section class="card"><h2>What's free, and what isn't</h2><p>Everyone who signs up is a member.</p><ul>
+    <li><strong>Free membership:</strong> one app, one recorded test of it once you've given one, and testing as many other apps as you like.</li>
+    <li><strong>Full membership:</strong> more apps, and more tests of them. You pay with credits, and earn one for each test you give that's rated 3 stars or more. Free members earn credits too, but only full members can spend them.</li></ul>
     <p class="small muted" style="margin:0">No card needed. Nothing starts charging later.</p></section>
-  <p style="margin-top:16px">Already have an account? <a href="#/signin">Sign in</a></p></div>`;
+  <p style="margin-top:16px">Already a member? <a href="#/signin">Sign in</a></p></div>`;
   let email = '';
   $('#j').onsubmit = async (ev) => {
     ev.preventDefault(); email = $('#j-email').value.trim();
@@ -262,6 +262,90 @@ async function viewJoin() {
   $('#j-back').onclick = () => { $('#j').hidden = false; $('#jc').hidden = true; };
 }
 
+// ---------- waiting list for paid testers (src/panel.js) ----------
+async function viewTesters(_, params) {
+  $('#top').hidden = true;
+  const wrap = (html) => { main.innerHTML = `<div style="max-width:560px;margin:0 auto">${html}</div>`; };
+  const leave = params.get('leave');
+  if (leave) {
+    wrap(`<h1>Come off the waiting list?</h1><section class="card stack"><p>This deletes your name, email and answers from the paid testers' list. If you also have an Indy Vibe club account, that stays.</p>
+      <div><button class="danger" id="t-leave">Take me off the list</button></div></section>`);
+    $('#t-leave').onclick = async (ev) => {
+      ev.target.disabled = true;
+      try { await api('/api/panel/leave', { method: 'POST', body: { token: leave } }); history.replaceState(null, '', '#/testers'); wrap('<h1>You\'re off the list</h1><p>We\'ve deleted your details. You can join again whenever you like.</p>'); }
+      catch (e) { toast(e.message); ev.target.disabled = false; }
+    };
+    return;
+  }
+  const i = await info;
+  if (!i.panel) { wrap('<h1>The waiting list isn\'t open yet</h1><p><a href="https://indyvibe.app">Go to indyvibe.app</a></p>'); return; }
+  const opt = (list) => `<option value="">Prefer not to say</option>${list.map((x) => { const [v, l] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(v)}">${esc(l)}</option>`; }).join('')}`;
+  wrap(`<h1>Join the paid testers' waiting list</h1>
+  <p>Try apps and websites, say what you think out loud, and get paid for each test we accept. No experience needed.</p>
+  <p class="note"><strong>This is a waiting list, not a job offer.</strong> There's no paid work yet. We'll start when Indy Vibe launches. We're working hard to do that as soon as we can, and by 30 April 2027 at the latest. We can't promise you tests.</p>
+  <form id="t" class="card stack" novalidate>
+    <div class="field"><label for="t-name">First name</label><input id="t-name" maxlength="40" autocomplete="given-name"></div>
+    <div class="field"><label for="t-email">Email</label><input id="t-email" type="email" autocomplete="email"></div>
+    <fieldset class="field" style="border:0;padding:0"><legend><strong>What can you test on?</strong></legend>
+      ${[['iphone', 'An iPhone'], ['android', 'An Android phone'], ['laptop', 'A laptop']].map(([v, l]) => `<label class="check"><input type="checkbox" data-td="${v}"> ${l}</label>`).join('')}</fieldset>
+    <h2>About you <span class="muted small">(all optional)</span></h2>
+    <p class="small">These help us offer you tests that suit you. Skip any you like.</p>
+    <div class="grid two">
+      <div class="field"><label for="t-age">Age</label><select id="t-age">${opt(AGE_BANDS)}</select></div>
+      <div class="field"><label for="t-region">Where you live</label><select id="t-region">${opt(REGIONS.filter((x) => x !== 'Outside the UK'))}</select></div>
+      <div class="field"><label for="t-work">Your work, in a few words</label><input id="t-work" maxlength="60" placeholder="for example: nurse, student, plumber"></div>
+      <div class="field"><label for="t-new">How often you try new apps</label><select id="t-new">${opt(NEW_APPS)}</select></div>
+    </div>
+    <fieldset class="field" style="border:0;padding:0"><legend><strong>Interests</strong> <span class="muted small">(up to 5)</span></legend>
+      <div class="row">${INTERESTS.filter((x) => x !== 'Health').map((x) => `<label class="check small" style="padding:4px 8px 4px 0"><input type="checkbox" data-ti="${esc(x)}"> ${esc(x)}</label>`).join('')}</div></fieldset>
+    <label class="check"><input type="checkbox" id="t-ok"> <span>I'm 18 or over and I live in the UK.</span></label>
+    <p class="small muted" style="margin:0">We use these details only to run the list and offer you paid tests. You can come off it at any time. See our <a href="../privacy.html">privacy policy</a>.</p>
+    <button type="submit" class="lime">Email me a code</button></form>
+  <form id="tc" class="card stack" hidden novalidate><img class="mascot" src="indy-envelope.png" alt=""><p>We've sent a 6-digit code to <strong id="t-to"></strong>. It works for 15 minutes.</p>
+    <div class="field"><label for="t-code">Code</label><input id="t-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"><p class="hint" id="t-dev"></p></div>
+    <div class="row"><button type="submit">Join the list</button><button type="button" class="link" id="t-back">Change my details</button></div></form>
+  <p style="margin-top:16px">Built an app yourself? <a href="#/join">Get it tested, free</a>.</p>`);
+  let email = '';
+  const ints = $$('[data-ti]');
+  ints.forEach((c) => c.onchange = () => { if (ints.filter((x) => x.checked).length > 5) { c.checked = false; toast('Pick up to 5 interests.'); } });
+  const busy = async (form, fn) => { const b = form.querySelector('button[type=submit]'); b.disabled = true; try { await fn(); } catch (e) { toast(e.message); } finally { b.disabled = false; } };
+  $('#t').onsubmit = (ev) => {
+    ev.preventDefault(); email = $('#t-email').value.trim();
+    busy(ev.target, async () => {
+      const d = await api('/api/panel/start', { method: 'POST', body: { email, first_name: $('#t-name').value, devices: $$('[data-td]').filter((c) => c.checked).map((c) => c.dataset.td),
+        age_band: $('#t-age').value, region: $('#t-region').value, work: $('#t-work').value, new_apps: $('#t-new').value, interests: ints.filter((c) => c.checked).map((c) => c.dataset.ti), adult_uk: $('#t-ok').checked } });
+      $('#t').hidden = true; $('#tc').hidden = false; $('#t-to').textContent = email; $('#t-dev').textContent = d.dev_code ? `Development only: ${d.dev_code}` : ''; $('#t-code').value = ''; $('#t-code').focus();
+    });
+  };
+  $('#tc').onsubmit = (ev) => {
+    ev.preventDefault();
+    busy(ev.target, async () => {
+      await api('/api/panel/confirm', { method: 'POST', body: { email, code: $('#t-code').value } });
+      wrap(`<div class="card stack" style="text-align:center"><img class="mascot" src="jlo-star.png" alt="" style="margin:auto"><h1>You're on the list</h1>
+        <p>Paid tests start when Indy Vibe launches. We're working hard to do that as soon as we can, and by 30 April 2027 at the latest. When we're ready we'll email you a short sample test. Being on the list doesn't guarantee you work.</p>
+        <p class="small muted">We've emailed you a link to come off the list at any time.</p></div>`);
+      window.scrollTo(0, 0);
+    });
+  };
+  $('#t-back').onclick = () => { $('#t').hidden = false; $('#tc').hidden = true; };
+}
+
+// Owner: who's on the paid testers' waiting list.
+async function viewPanel() {
+  const d = await api('/api/admin/panel'); const n = d.testers.length;
+  const names = { iphone: 'iPhone', android: 'Android', laptop: 'Laptop' };
+  const has = (k) => d.testers.filter((t) => t.devices.includes(k)).length;
+  main.innerHTML = `<p><a href="#/owner">← Owner's queue</a></p><h1>Paid testers' waiting list</h1>
+  <p class="muted">${n} ${n === 1 ? 'person' : 'people'}${n ? `: ${Object.keys(names).map((k) => `${names[k]} ${has(k)}`).join(' · ')}` : ''}. ${d.open ? 'The list is open.' : 'The list is closed: nobody can join yet.'}</p>
+  ${n ? `<section class="card"><ul class="list">${d.testers.map((t) => `<li class="stack"><div><strong>${esc(t.first_name)}</strong> · <a href="mailto:${esc(t.email)}">${esc(t.email)}</a> · joined ${fmtDate(t.joined_at)}</div>
+    <p class="small">${[t.devices.map((x) => names[x]).join(', '), t.age_band, t.region, t.work, t.new_apps && `new apps ${t.new_apps}`, t.interests.join(', ')].filter(Boolean).map(esc).join(' · ')}</p>
+    <div class="row"><button class="link" data-panel-rm="${t.id}">Remove</button></div></li>`).join('')}</ul></section>` : '<p class="empty">Nobody yet.</p>'}`;
+  $$('[data-panel-rm]').forEach((b) => b.onclick = async () => {
+    if (!confirm('Remove this person and delete their details? They aren\'t told.')) return;
+    try { await api(`/api/admin/panel/${b.dataset.panelRm}`, { method: 'DELETE' }); toast('Removed.'); route(); } catch (e) { toast(e.message); }
+  });
+}
+
 // How to get from one test to five.
 async function viewMore() {
   await refreshMe();
@@ -272,13 +356,13 @@ async function viewMore() {
   ${coming ? `<p class="note ok" style="margin-top:16px">${app.first_test.status === 'locked' ? '<strong>Your first is free once you\'ve tested an app.</strong>' : '<strong>Your first is on its way.</strong>'} Here's how to get the other four.</p>` : ''}
   <section class="card stack"><h2>How to get ${left === 1 ? 'one more' : `the next ${left}`}</h2><ol>
     <li><strong>Test ${left === 1 ? 'an app' : `${left} apps`}.</strong> About 15 minutes each. Every test rated 3 stars or more earns 1 credit. Indy Vibe's own apps earn up to 2 credits a month.</li>
-    <li><strong>Spend the credits on your own app.</strong> 1 credit is 1 test from another member.${isFree() ? ' This part needs membership.' : ''}</li></ol>
+    <li><strong>Spend the credits on your own app.</strong> 1 credit is 1 test from another member.${isFree() ? ' This part needs full membership.' : ''}</li></ol>
     <p>You have <strong>${state.balance} credit${state.balance === 1 ? '' : 's'}</strong>.</p>
     <div class="row"><a class="btn lime" href="#/test">Test an app</a>${isFree() ? '' : app ? `<a class="btn secondary" href="#/new?app=${app.id}">Ask for tests</a>` : ''}</div></section>
-  ${isFree() ? `<section class="card stack"><h2>Become a member</h2>
-    <p>Founding members pay £19.99 for a year that starts when the club opens, by 30 April 2027. You can swap tests from the day you join. If we don't open by then, you get all of it back.</p>
-    <p>Pay with <strong>the same email you use here</strong> and this account becomes a full member within about 5 minutes. Your credits stay with you. Membership is only open to people living in the UK for now.</p>
-    <a class="btn secondary" href="../index.html#price">See membership</a></section>` : ''}`;
+  ${isFree() ? `<section class="card stack"><h2>Become a full member</h2>
+    <p>Founding members pay £19.99 for a year that starts when the club opens. We're working hard to open as soon as we can, and by 30 April 2027 at the latest. You can swap tests from the day you pay. If we don't open by then, you get all of it back.</p>
+    <p>Pay with <strong>the same email you use here</strong> and this account becomes a full member within about 5 minutes. Your credits stay with you. Full membership is only open to people living in the UK for now.</p>
+    <a class="btn secondary" href="../index.html#price">See full membership</a></section>` : ''}`;
 }
 
 // ---------- build: apps and tests ----------
@@ -324,7 +408,7 @@ async function viewBuild() {
   <div class="row spread"><h1>Your apps</h1><div class="row"><button class="secondary" id="add-app" ${free && live ? 'hidden' : ''}>Add ${free ? 'your' : 'an'} app</button>${toWatch ? `<a class="btn lime" href="#/request/${requests.find((r) => r.to_watch).id}">${toWatch} new test${toWatch > 1 ? 's' : ''} to watch</a>` : ''}</div></div>
   ${apps.map(firstTest).join('')}
   ${apps.filter((a) => a.tests_done > 0 && a.tests_done < FIVE).slice(0, 1).map((a) => fiveCard(a.tests_done)).join('')}
-  ${free && !live ? '<p class="note ok">' + (used ? '<strong>You\'ve had your free test.</strong> You can still add an app, but more tests of it need membership.' : '<strong>First, add your app.</strong> Then test someone else\'s, and yours gets its free test.') + '</p><p class="row"><a class="btn secondary" href="#/test">Skip: I\'m just here to test</a> <span class="small muted">You can add an app later.</span></p>' : ''}
+  ${free && !live ? '<p class="note ok">' + (used ? '<strong>You\'ve had your free test.</strong> You can still add an app, but more tests of it need full membership.' : '<strong>First, add your app.</strong> Then test someone else\'s, and yours gets its free test.') + '</p><p class="row"><a class="btn secondary" href="#/test">Skip: I\'m just here to test</a> <span class="small muted">You can add an app later.</span></p>' : ''}
   <section class="card" aria-label="Your apps">
     <form id="app-form" class="stack" hidden novalidate>
       <div class="grid two">
@@ -629,7 +713,7 @@ async function viewQueue() {
   main.innerHTML = `
   ${state.me.is_owner ? '<p class="note">Your own apps aren\'t listed here. <button class="link" id="pv-start">View as a free tester</button> to see what others see.</p>' : ''}
   <h1>Test an app, earn a credit</h1>
-  <p class="muted">Each test takes 8 to 20 minutes. Think out loud the whole time. If the builder rates it 3 stars or more, you earn 1 credit to spend on a test of your own app.${isFree() ? ' <strong>If you add an app, your first one also opens its free test.</strong> Spending credits needs membership; until then we keep them for you.' : ''}</p>
+  <p class="muted">Each test takes 8 to 20 minutes. Think out loud the whole time. If the builder rates it 3 stars or more, you earn 1 credit to spend on a test of your own app.${isFree() ? ' <strong>If you add an app, your first one also opens its free test.</strong> Spending credits needs full membership; until then we keep them for you.' : ''}</p>
   ${cur ? `<section class="card" style="border-color:var(--ink)"><h2>Your test in progress</h2><div class="with-icon" style="margin:12px 0">${appIcon(cur.app)}<p style="margin:0"><strong>${esc(cur.app.name)}</strong><br>Send it by ${fmtDate(cur.submit_by)}</p></div>
     <div class="row">${cur.app.platform === 'web_desktop' ? `<a class="btn" href="#/do/${cur.id}">Carry on</a>` : `<a class="btn" href="#/do/${cur.id}">Details and file upload</a>`}<button class="link" id="giveback">Give it back</button></div></section>` : ''}
   ${cur || lap.items.length || ph.items.length || an.items.length ? '' : '<div style="text-align:center"><img class="mascot" src="jlo-box.png" alt="" style="width:170px"></div>'}
@@ -1057,7 +1141,7 @@ async function viewCredits() {
   <div class="grid two"><div class="card"><p class="muted" style="margin:0">Your balance</p><p style="font:800 3rem var(--display);margin:0">${d.house ? '∞' : d.balance}</p>
     <p class="small">1 credit = 1 recorded test of your app. Earn one for every test you give that's rated 3 stars or more.</p>
     <div class="row"><a class="btn lime" href="#/test">Test an app</a>${isFree() ? '<a class="btn secondary" href="#/more">How to spend them</a>' : '<a class="btn secondary" href="#/build">Ask for a test</a>'}</div></div>
-  <div class="card small"><h3>How credits work</h3><ul>${isFree() ? '<li><strong>Spending credits needs membership.</strong> Yours are kept until you join.</li>' : ''}<li>Asking for a test holds 1 credit per tester.</li><li>A test rated 1 or 2 stars: we find you another tester for free, once.</li>
+  <div class="card small"><h3>How credits work</h3><ul>${isFree() ? '<li><strong>Spending credits needs full membership.</strong> Yours are kept until you upgrade.</li>' : ''}<li>Asking for a test holds 1 credit per tester.</li><li>A test rated 1 or 2 stars: we find you another tester for free, once.</li>
     <li>Unused holds come back if nobody takes the test.</li><li>Testing Indy Vibe's own apps earns up to 2 credits a month.</li></ul></div></div>
   <section class="card"><h2>History</h2>${d.ledger.length ? `<table><thead><tr><th>When</th><th>What</th><th>Credits</th></tr></thead><tbody>${d.ledger.map((l) => `<tr><td>${fmtDate(l.created_at)}</td><td>${esc(l.label || l.reason)}</td><td><strong>${l.delta > 0 ? '+' : '−'}${Math.abs(l.delta)}</strong></td></tr>`).join('')}</tbody></table>` : '<p class="empty">Nothing yet.</p>'}</section>`;
 }
@@ -1093,7 +1177,7 @@ async function viewAccount() {
     <div class="row"><button type="submit">Save</button><button type="button" class="link" id="clear">Clear all my answers</button></div>
   </form>
   <section class="card small"><h2>Membership</h2>
-    <p>${m.founding ? 'Founding member: £19.99 a year for as long as you renew without a break.' : m.plan === 'free' ? 'Free account: one app, and one test of it once you\'ve given one. <a href="#/more">See what membership adds</a>.' : 'Member.'}${m.membership_ends_at ? ` Your year runs until ${new Date(m.membership_ends_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.` : ''}</p>
+    <p>${m.founding ? 'Founding member: £19.99 a year for as long as you renew without a break.' : m.plan === 'free' ? 'Free member: one app, and one test of it once you\'ve given one. <a href="#/more">See what full membership adds</a>.' : 'Full member.'}${m.membership_ends_at ? ` Your year runs until ${new Date(m.membership_ends_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.` : ''}</p>
     <p>Signed in as ${esc(m.email)}. To change your email, write to <a href="mailto:hello@indyvibe.app">hello@indyvibe.app</a>.</p>
     <p><a href="../terms.html">Terms</a> · <a href="../privacy.html">Privacy</a> · <a href="https://discord.gg/3UTNGKvmZ" target="_blank" rel="noopener">Members' chat on Discord</a></p></section>
   <section class="card" aria-labelledby="h-help"><h2 id="h-help">Get help</h2>
@@ -1162,7 +1246,7 @@ async function viewOwner() {
   // Empty kinds collapse to one line each, so a quiet day is a short page.
   const sec = (title, n, body) => n ? `<section class="card"><h2>${title} (${n})</h2>${body}</section>` : `<p class="small muted" style="margin:6px 0">${title}: nothing waiting.</p>`;
   main.innerHTML = `<h1>Owner's queue</h1>
-  <div class="owner-tools"><button class="secondary" id="pv-start">View as a free tester</button><a class="btn secondary" href="#/free">Free tests</a><a class="btn secondary" href="#/practice">Last practice run</a></div>
+  <div class="owner-tools"><button class="secondary" id="pv-start">View as a free tester</button><a class="btn secondary" href="#/free">Free tests</a><a class="btn secondary" href="#/practice">Last practice run</a><a class="btn secondary" href="#/panel">Paid testers</a></div>
   ${pr?.run ? `<p class="small">Your latest practice run: <a href="#/practice">${esc(pr.app.name)}, sent ${fmtDate(pr.run.recording.delivered_at)}</a></p>` : ''}
   <p class="muted">${total ? `${total} waiting: ${Object.entries(d.counts).map(([k, n]) => `${esc(KIND_LABEL[k] || k)} ${n}`).join(' · ')}.` : 'Nothing waiting.'} Target: under 30 minutes a day at 100 members.</p>
   ${sec('New apps', d.apps.length, `<ul class="list">${d.apps.map((a) => `<li class="stack"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> by ${esc(a.builder)} · ${esc(a.platform_label)} · ${esc(a.category)}${tagline(a)}<br><a href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" class="small">${esc(a.link)}</a></div></div>
