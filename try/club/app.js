@@ -237,8 +237,12 @@ async function viewJoin() {
     <div class="field"><label for="j-email">Email</label><input id="j-email" type="email" autocomplete="email"></div>
     <fieldset class="field" style="border:0;padding:0"><legend><strong>What can you test on?</strong></legend>
       ${[['iphone', 'An iPhone'], ['android', 'An Android phone'], ['laptop', 'A laptop']].map(([v, l]) => `<label class="check"><input type="checkbox" data-jd="${v}"> ${l}</label>`).join('')}</fieldset>
+    <div class="field"><label for="j-country">Where do you live?</label><select id="j-country"><option value="" selected disabled>Choose</option>
+      ${[['GB', 'United Kingdom'], ['US', 'United States'], ['NZ', 'New Zealand'], ['CA', 'Canada, outside Quebec'], ['QC', 'Quebec, Canada'], ['other', 'Somewhere else']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
+      <p class="note small" id="j-qc" role="status" hidden>Sorry, we can't offer membership in Quebec yet. We haven't saved your details.</p></div>
+    <p class="note small"><strong>When you test an app, its builder gets your screen recording, your voice and your first name.</strong> Recordings can show personal things on your screen, so turn on Do Not Disturb first. We're based in the UK and use services in the EU and US.</p>
     <label class="check"><input type="checkbox" id="j-ok"> <span>I'm 18 or over, and I agree to the <a href="../terms.html">terms</a>. The <a href="../privacy.html">privacy policy</a> says how we use your details.</span></label>
-    <button type="submit" class="lime">Email me a code</button></form>
+    <button type="submit" class="lime" id="j-go">Email me a code</button></form>
   <form id="jc" class="card stack" hidden novalidate><img class="mascot" src="indy-envelope.png" alt=""><p>We've sent a 6-digit code to <strong id="j-to"></strong>. It works for 15 minutes.</p>
     <div class="field"><label for="j-code">Code</label><input id="j-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"><p class="hint" id="j-dev"></p></div>
     <div class="row"><button type="submit">Become a member</button><button type="button" class="link" id="j-back">Change my details</button></div></form>
@@ -248,10 +252,11 @@ async function viewJoin() {
     <p class="small muted" style="margin:0">No card needed. Nothing starts charging later.</p></section>
   <p style="margin-top:16px">Already a member? <a href="#/signin">Sign in</a></p></div>`;
   let email = '';
+  $('#j-country').onchange = () => { const qc = $('#j-country').value === 'QC'; $('#j-qc').hidden = !qc; $('#j-go').disabled = qc; };
   $('#j').onsubmit = async (ev) => {
     ev.preventDefault(); email = $('#j-email').value.trim();
     try {
-      const d = await api('/api/auth/start', { method: 'POST', body: { email, signup: { first_name: $('#j-name').value, devices: $$('[data-jd]').filter((c) => c.checked).map((c) => c.dataset.jd), agree: $('#j-ok').checked } } });
+      const d = await api('/api/auth/start', { method: 'POST', body: { email, signup: { first_name: $('#j-name').value, devices: $$('[data-jd]').filter((c) => c.checked).map((c) => c.dataset.jd), country: $('#j-country').value, agree: $('#j-ok').checked } } });
       $('#j').hidden = true; $('#jc').hidden = false; $('#j-to').textContent = email; if (d.dev_code) $('#j-dev').textContent = `Development only: ${d.dev_code}`; $('#j-code').focus();
     } catch (e) { toast(e.message); }
   };
