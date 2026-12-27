@@ -11,7 +11,6 @@
   var id = function (p) { db.n += 1; return p + '_try' + db.n; };
   var balance = function () { return db.ledger.reduce(function (t, l) { return t + l.delta; }, 0); };
   var fail = function (status, error) { throw { status: status, error: error }; };
-  var sunday = function () { var d = new Date(Date.now() + 4 * DAY); while (d.getDay() !== 0) d = new Date(d.getTime() + DAY); return d.toISOString().slice(0, 10); };
 
   // Apps waiting for a tester. Both open the same made-up website.
   var LINK = new URL('demo/tip-split/index.html', T.root && location.origin + T.root).href;
@@ -40,7 +39,7 @@
     var ready = db.requests.filter(function (r) { return r.first_test; })[0];
     if (ready) return { status: 'ready', tester: 'Sam', path: '#/request/' + ready.id };
     if (!db.mine.some(function (a) { return a.status !== 'claimed' && a.status !== 'released'; })) return { status: 'locked' };
-    return { status: 'waiting', with: 'anyone', due: sunday() };
+    return { status: 'waiting', with: 'open', due: null };
   };
   var appOut = function (a) { return Object.assign({ icon: null, tagline: null, goal: null, resting: false, tests_done: db.requests.filter(function (r) { return r.app_id === a.id; }).reduce(function (t, r) { return t + r.assignments.length; }, 0), first_test: firstTest(a) }, a); };
   var reqOut = function (r) { var app = db.apps.filter(function (a) { return a.id === r.app_id; })[0] || { id: r.app_id, name: 'Removed app', platform_label: '', category: '' };
@@ -87,7 +86,7 @@
   document.addEventListener('change', function (ev) { if (ev.target.classList && ev.target.classList.contains('bc')) setTimeout(ready, 0); });
 
   var routes = [
-    ['GET', /^\/api\/info$/, function () { return { beta: false, club_opens: '2027-04-30T00:00:00.000Z', signups: true, first_test_by: sunday() }; }],
+    ['GET', /^\/api\/info$/, function () { return { beta: false, club_opens: '2027-04-30T00:00:00.000Z', signups: true }; }],
     ['POST', /^\/api\/auth\/start$/, function (m, b) {
       if (!/^\S+@\S+\.\S+$/.test(String(b.email || '').trim())) fail(400, 'That email address doesn\'t look right.');
       if (b.signup) { if (!String(b.signup.first_name || '').trim()) fail(400, 'Add your first name.'); if (!b.signup.agree) fail(400, 'Tick the box to accept the terms.'); if (!b.signup.devices.length) fail(400, 'Tick at least one thing you can test on.');

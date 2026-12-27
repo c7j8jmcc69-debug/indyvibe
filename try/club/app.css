@@ -8,6 +8,10 @@
   :root { --ink: #F4EEE3; --ink-2: #E3DACB; --muted: #B9AF9F; --line: #3A342B; --paper: #16130F; --card: #221E18;
     --ok: #7BD88F; --warn: #F2B35B; --bad: #FF8A80; --focus: #8AB4FF; }
 }
+/* Phones in dark mode: the design system's softer "Ink, small screens". Small text in a tight space is hard on the eyes at full contrast. */
+@media (prefers-color-scheme: dark) and (max-width: 640px) {
+  :root { --ink: #E8E0D3; --ink-2: #D6CDBE; --muted: #B9AF9F; --line: #4A433A; --control-line: #8F8576; --paper: #1D1A16; --card: #292520; --lime: #C2E055; }
+}
 * { box-sizing: border-box; }
 html { font-size: 100%; }
 body { margin: 0; font: 1rem/1.55 var(--font); color: var(--ink); background: var(--paper); }
@@ -38,14 +42,14 @@ main { max-width: 1060px; margin: 0 auto; padding: 28px 20px 80px; }
 .stack > * + * { margin-top: 12px; }
 button, .btn { font: 600 1rem var(--font); border: 0; border-radius: 999px; padding: 10px 18px; min-height: 44px; cursor: pointer;
   background: var(--ink); color: var(--paper); text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
-button.secondary, .btn.secondary { background: transparent; color: var(--ink); border: 2px solid var(--ink); }
+button.secondary, .btn.secondary { background: transparent; color: var(--ink); border: 2px solid var(--control-line, var(--ink)); }
 button.lime, .btn.lime { background: var(--lime); color: #16130F; }
 button.danger { background: transparent; color: var(--bad); border: 2px solid var(--bad); }
 button.link { background: none; color: inherit; padding: 4px; min-height: auto; text-decoration: underline; font-weight: 500; }
 button:disabled { opacity: .45; cursor: not-allowed; }
 label { font-weight: 600; display: block; margin-bottom: 4px; }
 input[type=text], input[type=email], input[type=url], input:not([type]), select, textarea {
-  width: 100%; font: 1rem var(--font); padding: 10px 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); }
+  width: 100%; font: 1rem var(--font); padding: 10px 12px; border: 2px solid var(--control-line, var(--line)); border-radius: 10px; background: var(--card); color: var(--ink); }
 textarea { min-height: 70px; resize: vertical; field-sizing: content; max-height: 40vh; }
 .field { margin-bottom: 14px; } .hint { font-size: .875rem; color: var(--muted); margin-top: 4px; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 500; padding: 8px 0; }
@@ -66,7 +70,7 @@ video { width: 100%; max-height: 520px; background: #000; border-radius: 10px; }
 .timeline .seg { white-space: nowrap; overflow: hidden; position: absolute; top: 0; bottom: 0; border-right: 2px solid var(--paper); display: flex; align-items: center; padding-left: 6px; font-size: .75rem; font-weight: 700; color: #16130F; cursor: pointer; border: 0; border-radius: 0; min-height: 0; }
 .timeline .flag { position: absolute; top: 0; bottom: 0; width: 4px; background: var(--bad); cursor: pointer; padding: 0; min-height: 0; border-radius: 0; }
 .timeline .head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); pointer-events: none; }
-.stars { display: flex; gap: 6px; } .stars button { background: transparent; color: var(--ink); border: 2px solid var(--line); padding: 8px 12px; }
+.stars { display: flex; gap: 6px; } .stars button { background: transparent; color: var(--ink); border: 2px solid var(--control-line, var(--line)); padding: 8px 12px; }
 .stars button[aria-pressed="true"] { background: var(--lime); color: #16130F; border-color: var(--ink); }
 .quote { border-left: 3px solid var(--line); padding-left: 12px; margin: 6px 0 12px; font-style: italic; }
 .guide { position: fixed; right: 20px; bottom: 20px; width: 340px; z-index: 5; box-shadow: 0 10px 30px rgba(0,0,0,.2); }
@@ -89,7 +93,7 @@ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; pad
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [hidden] { display: none !important; }
 input[type=file] { font: 1rem var(--font); max-width: 100%; }
-input[type=file]::file-selector-button { font: 600 1rem var(--font); min-height: 44px; padding: 10px 18px; margin-right: 12px; border: 2px solid var(--ink); border-radius: 999px; background: transparent; color: var(--ink); }
+input[type=file]::file-selector-button { font: 600 1rem var(--font); min-height: 44px; padding: 10px 18px; margin-right: 12px; border: 2px solid var(--control-line, var(--ink)); border-radius: 999px; background: transparent; color: var(--ink); }
 .lines { list-style: none; padding: 0; margin: 10px 0 0; } .lines li { display: flex; gap: 10px; align-items: flex-start; padding: 2px 0; }
 .lines button { flex: none; min-width: 52px; min-height: 32px; justify-content: flex-start; } .lines span { padding-top: 4px; }
 summary { cursor: pointer; min-height: 32px; }
@@ -102,9 +106,9 @@ summary { cursor: pointer; min-height: 32px; }
 
 /* App icons in lists (appIcon in app.js) */
 .with-icon { display: flex; gap: 14px; align-items: flex-start; min-width: 0; } .with-icon > div { min-width: 0; }
-.app-icon { flex: none; width: 56px; height: 56px; border-radius: 13px; border: 1px solid var(--line); object-fit: contain; background: #fff; }
+.app-icon { flex: none; width: 56px; height: 56px; border-radius: 12px; border: 1px solid var(--line); object-fit: contain; background: #fff; }
 .app-icon.tile { display: grid; place-items: center; font: 800 1.6rem var(--display); color: #16130F; }
-.t0 { background: #D4F75A; } .t1 { background: #FFD27A; } .t2 { background: #9BE3F2; } .t3 { background: #F7B6D2; } .t4 { background: #C9B8FF; } .t5 { background: #B8F2C2; }
+/* Design system: tint-mint, tint-sky, tint-peach. */ .t0 { background: #BDE7C9; } .t1 { background: #C9D6FF; } .t2 { background: #FFD6A8; }
 /* Build page: one entry per app. Rows line up with the app's name on wide screens. */
 .app-row .test-row, .app-row .look { margin: 12px 0 0 70px; } .test-row > span { min-width: 0; } .look .test-row { margin: 12px 0; }
 @media (max-width: 720px) { .app-row .test-row, .app-row .look { margin-left: 0; } }

@@ -15,11 +15,11 @@ const freeRun = {
 async function viewFreeList() {
   const { tests, week } = await api('/api/free');
   const waiting = tests.filter((t) => t.place).sort((a, b) => a.place - b.place); const queue = waiting.filter((t) => t.stage === 'owner'); const others = waiting.filter((t) => t.stage !== 'owner');
-  const STAGE = { open: ['info', 'Open to members'], taken: ['ok', 'Being tested'], locked: ['info', 'Hasn\'t given a test'] }; const rest = tests.filter((t) => !t.place);
+  const STAGE = { open: ['info', 'Open to members'], taken: ['ok', 'Being tested'], locked: ['info', 'Hasn\'t given a test'], refused: ['warn', 'Task turned down'] }; const rest = tests.filter((t) => !t.place);
   main.innerHTML = `<h1>Free tests</h1>
-  <section class="card"><h2>Yours to record (${queue.length})</h2><p class="muted">${week.done} sent this week. These are free tests no member took in time, and replacements for poor ones.</p>
+  <section class="card"><h2>Yours to record (${queue.length})</h2><p class="muted">${week.done} sent this week. Only members who joined before the change on 27 December 2026 can end up here, unless you choose to record one yourself.</p>
     ${queue.length ? `<ul class="list">${queue.map((t) => `<li class="row spread"><div><a href="#/free/${t.id}"><strong>${esc(t.app_name)}</strong></a><div class="small muted">For ${esc(t.builder)} · promised by ${byDate(t.due)}${t.replacement ? ' · replaces a poor test' : ''}</div></div>${freeChip(t.status)}</li>`).join('')}</ul>` : '<p class="muted" style="margin:0">Nothing to do.</p>'}</section>
-  ${others.length ? `<section class="card"><h2>With members (${others.length})</h2><p class="muted">You only step in if nobody finishes by the Friday before the date.</p><ul class="list">${others.map((t) => `<li class="row spread"><div><a href="#/free/${t.id}"><strong>${esc(t.app_name)}</strong></a><div class="small muted">For ${esc(t.builder)}${t.due ? ` · promised by ${byDate(t.due)}` : ''}</div></div><span class="chip ${STAGE[t.stage][0]}">${STAGE[t.stage][1]}</span></li>`).join('')}</ul></section>` : ''}
+  ${others.length ? `<section class="card"><h2>With members (${others.length})</h2><p class="muted">You only step in for one with a date, if nobody finishes it by the Friday before.</p><ul class="list">${others.map((t) => `<li class="row spread"><div><a href="#/free/${t.id}"><strong>${esc(t.app_name)}</strong></a><div class="small muted">For ${esc(t.builder)}${t.due ? ` · promised by ${byDate(t.due)}` : ''}</div></div><span class="chip ${STAGE[t.stage][0]}">${STAGE[t.stage][1]}</span></li>`).join('')}</ul></section>` : ''}
   <form id="ff" class="card" novalidate><h2>Add one yourself</h2><p class="muted small">For someone without an account.</p>
     <div class="field"><label for="f-name">App name</label><input id="f-name" maxlength="80" autocomplete="off"></div>
     <div class="field"><label for="f-link">Link to the app</label><input id="f-link" type="url" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="https://"><p class="hint">TestFlight, App Store, Google Play (testing or live) or website.</p></div>
@@ -45,7 +45,7 @@ async function viewFree(m) {
 }
 
 function freeWithMembers(t) {
-  const say = { locked: `${esc(t.builder)} hasn't given a test yet, so this isn't open.`, open: `Open to members. If nobody finishes it by the Friday before ${byDate(t.due)}, it becomes yours to record.`,
+  const say = { locked: `${esc(t.builder)} hasn't given a test yet, so this isn't open.`, open: t.due ? `Open to members. If nobody finishes it by the Friday before ${byDate(t.due)}, it becomes yours to record.` : 'Open to members. It stays open until one of them tests it, so there\'s nothing for you to do.', refused: 'You turned down its task, so it isn\'t open. Its builder can add the app again.',
     taken: 'A member is testing it now.', done: `${esc(t.tester)} tested it, so there's nothing for you to do.` }[t.stage];
   const paused = t.resting && !['done', 'taken'].includes(t.stage);
   main.innerHTML = `${freeHead(t)}<section class="card stack"><p>${paused ? `${esc(t.builder)} has paused testing, so there's nothing to do unless they resume it.` : say}</p>${!paused && ['locked', 'open'].includes(t.stage) ? '<button class="secondary" id="ftake">Record it myself instead</button>' : ''}</section>`;

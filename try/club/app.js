@@ -37,7 +37,7 @@ const fiveCard = (n, button = true) => (n >= FIVE ? `<section class="card"><img 
   ${button ? `<a class="btn lime" href="#/more">Get ${FIVE - n} more</a>` : ''}</section>`);
 // The app's own icon, or a coloured tile with its first letter. Decorative: the name is always beside it.
 const appIcon = (a) => (a.icon ? `<img class="app-icon" src="${esc(a.icon)}" alt="" width="56" height="56">`
-  : `<span class="app-icon tile t${[...String(a.name)].reduce((n, c) => n + c.codePointAt(0), 0) % 6}" aria-hidden="true">${esc([...String(a.name).trim()][0]?.toUpperCase() || '?')}</span>`);
+  : `<span class="app-icon tile t${[...String(a.name)].reduce((n, c) => n + c.codePointAt(0), 0) % 3}" aria-hidden="true">${esc([...String(a.name).trim()][0]?.toUpperCase() || '?')}</span>`);
 const tagline = (a) => (a.tagline ? `<br><span class="small">${esc(a.tagline)}</span>` : '');
 // Shrinks a chosen picture to a 256 x 256 logo before it's sent.
 async function sendLogo(file, appId) {
@@ -230,8 +230,8 @@ async function viewJoin() {
   <section class="card"><h2>Give one, get one</h2><ol>
     <li><strong>Add your app.</strong> Just here to test for someone? You can skip this.</li>
     <li><strong>Test another app.</strong> About 15 minutes, recording your screen and voice.</li>
-    <li><strong>Get your test.</strong> Another builder tests yours. If nobody has in time, Christian, who runs Indy Vibe, does it.</li></ol>
-    <p style="margin:0">Give your test today and yours should be ready by <strong>${byDate(i.first_test_by)}</strong>.</p></section>
+    <li><strong>Get your test.</strong> Your app goes on the list for other members to test. We'll email you when yours is ready.</li></ol>
+    <p style="margin:0">Members do every test, so we can't promise a date. It depends on who's around and has the right device.</p></section>
   <form id="j" class="card stack" novalidate>
     <div class="field"><label for="j-name">First name</label><input id="j-name" maxlength="40" autocomplete="given-name"><p class="hint">Builders see it beside tests you give.</p></div>
     <div class="field"><label for="j-email">Email</label><input id="j-email" type="email" autocomplete="email"></div>
@@ -386,13 +386,16 @@ async function viewBuild() {
     if (f.status === 'ready') return a.tests_done > 1 ? '' : box(`Your first test of ${esc(a.name)} is ready`, `<p>Watch where ${esc(f.tester || 'Christian')} got stuck, and what worked.</p><a class="btn lime" href="${esc(f.path)}">Watch it</a>`);
     if (f.status === 'locked') return f.checking ? box('Thanks for giving a test', `<p>It needs a quick look first. If it's fine, ${esc(a.name)} opens for its free test straight after.</p>`)
       : box(`Test an app to get ${esc(a.name)} tested`, '<p>It takes about 15 minutes. As soon as you send your test, your app opens for its free one.</p><a class="btn lime" href="#/test">Choose an app to test</a>');
-    if (f.status === 'paused') return box(`Testing of ${esc(a.name)} is paused`, '<p>Your free test is kept. Resume testing below when you\'re ready, and we\'ll give you a new date.</p>');
+    if (f.status === 'paused') return box(`Testing of ${esc(a.name)} is paused`, '<p>Your free test is kept. Resume testing below when you\'re ready, and it goes back on the list.</p>');
+    if (f.status === 'used') return box(`You've had your free test of ${esc(a.name)}`, '<p>We\'re sorry neither test was good enough. A free test is only reopened once. Email <a href="mailto:hello@indyvibe.app">hello@indyvibe.app</a> if something went wrong.</p>');
+    if (f.status === 'refused') return box(`We couldn't open the test of ${esc(a.name)}`, '<p>Its task wasn\'t right for testers. You still have your free test: remove the app below, then add it again with a different task.</p>');
     if (f.status !== 'waiting') return '';
-    const by = `<strong>${byDate(f.due)}</strong>`;
+    const by = f.due && `<strong>${byDate(f.due)}</strong>`; const ready = by ? `It should be ready by ${by}. We'll email you.` : 'We\'ll email you when it\'s ready.';
+    if (f.replacement && f.with === 'open') return box('You\'re getting a new test', `<p>Sorry that one wasn't good enough. ${esc(a.name)} is back on the list for another member to test. We'll email you when it's ready.</p>`);
     if (f.replacement) return box('You\'re getting a new test', `<p>Sorry that one wasn't good enough. Christian will record a new test of ${esc(a.name)} by ${by}, and we'll email you when it's ready.</p>`);
-    if (f.with === 'owner') return box(`Christian is testing ${esc(a.name)}`, `<p>It should be ready by ${by}. We'll email you.</p>`);
-    if (f.with === 'taken') return box(`Someone is testing ${esc(a.name)}`, `<p>It should be ready by ${by}. We'll email you.</p>`);
-    return box(`${esc(a.name)} is ${a.status === 'pending' ? 'nearly ready' : 'open'} for its free test`, `<p>${a.status === 'pending' ? 'We check that every app is safe before others see it. Most pass within a few minutes; if yours needs a closer look, a person checks it, usually within one working day. Then another builder can take it.' : 'You\'ve given a test, so another builder can now take yours.'} If nobody has in time, Christian does it. Either way, it should be ready by ${by}.</p>`); };
+    if (f.with === 'owner') return box(`Christian is testing ${esc(a.name)}`, `<p>${ready}</p>`);
+    if (f.with === 'taken') return box(`Someone is testing ${esc(a.name)}`, `<p>${ready}</p>`);
+    return box(`${esc(a.name)} is ${a.status === 'pending' ? 'nearly ready' : 'open'} for its free test`, `<p>${a.status === 'pending' ? 'We check that every app is safe before others see it. Most pass within a few minutes; if yours needs a closer look, a person checks it, usually within one working day. Then another builder can take it.' : 'You\'ve given a test, so another builder can now take yours.'} ${by ? `If nobody has in time, Christian does it. Either way, it should be ready by ${by}.` : 'We can\'t promise a date, but we\'ll email you when it\'s ready.'}</p>`); };
   // One entry per app: its tests, one main button, and everything else under Manage.
   const testsOf = (id) => requests.filter((r) => r.app.id === id && (r.status !== 'cancelled' || r.filled));
   const removed = requests.filter((r) => r.filled && !apps.some((a) => a.id === r.app.id)); // recordings outlive a removed app
@@ -594,8 +597,8 @@ async function viewResults(m) {
   ${r.status === 'pending_review' ? '<p class="note small">We check a member\'s first test, and any wording that might put testers at risk, before testers see it. It usually takes a few minutes, or up to one working day if a person needs to look.</p>' : ''}
   ${ready.length ? fiveCard(app.tests_done) : ''}
   ${ready.length > 1 ? `<section class="card"><h2>Across ${ready.length} testers</h2>${summaryTable(tasks, ready)}</section>` : ''}
-  ${d.assignments.length ? '' : `<div class="card empty">No tester yet. ${app.resting ? 'Testing is paused, so new testers can\'t see it. Resume it from Your apps.' : 'Tests are usually taken within 2 days.'} ${app.status === 'pending' ? 'Indy Vibe is still checking your app.' : ''}</div>`}
-  ${d.assignments.map((a) => resultCard(a, tasks, r.script, r.first_test)).join('')}
+  ${d.assignments.length ? '' : `<div class="card empty">No tester yet. ${app.resting ? 'Testing is paused, so new testers can\'t see it. Resume it from Your apps.' : r.first_test && !r.owner_backs ? 'We can\'t promise when a member will take it, but we\'ll email you when your test is ready.' : 'Tests are usually taken within 2 days.'} ${app.status === 'pending' ? 'Indy Vibe is still checking your app.' : ''}</div>`}
+  ${d.assignments.map((a) => resultCard(a, tasks, r.script, r.owner_backs)).join('')}
   <details class="card"><summary><strong>Your test script</strong></summary><p>${esc(r.script.intro)}</p><ol>${tasks.map((t) => `<li>${esc(t.goal)}</li>`).join('')}</ol>
   <p><strong>Last question:</strong> ${esc(r.script.final_question)}</p>${r.script.value_question ? `<p><strong>Would they pay:</strong> ${esc(r.script.value_question)}</p>` : ''}</details>`;
   for (const a of d.assignments) if (a.recording && ['delivered', 'rated'].includes(a.status)) wirePlayer(a, tasks);
@@ -618,7 +621,7 @@ function summaryTable(tasks, ready) {
       const mk = a.recording.markers; const e = easeOf(mk, i + 1); const stuck = mk.some((x) => x.task === i + 1 && x.kind === 'stuck');
       return `<td>${e ? `${e} of 5` : '—'}${stuck ? ' <span class="chip bad">got stuck</span>' : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
 }
-function resultCard(a, tasks, script, r1) { // r1: this is a free first test
+function resultCard(a, tasks, script, r1) { // r1: a free first test the owner replaces if it's poor
   if (!a.recording || !['delivered', 'rated'].includes(a.status)) {
     return `<section class="card"><div class="row spread"><h2>${esc(a.tester_name)}</h2>${chip(a.status)}</div>
       <p class="muted small">Took the test ${fmtDate(a.claimed_at)}. ${a.status === 'in_review' ? 'Indy Vibe is giving the recording a quick check before you see it.' : ['released', 'discarded', 'expired'].includes(a.status) ? 'They gave it back, so it\'s open for someone else.' : 'They have 5 days to send it.'}</p></section>`;
