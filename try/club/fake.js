@@ -110,7 +110,7 @@
     // The real club asks an AI whether the task is clear. Here a few vague openings stand in for it.
     ['POST', /^\/api\/apps\/check-task$/, function (m, b) { var g = String(b.goal || '').trim();
       return g.split(/\s+/).length > 3 && !/^(see|understand|look at|look around|try|explore|check it|test|use|play around)\b/i.test(g) ? { ok: true }
-        : { ok: false, why: 'vague', problem: 'A tester wouldn\'t know what to do, or when they\'ve finished.', suggestion: null }; }],
+        : { ok: false, why: 'vague', problem: 'A tester wouldn\'t know what to do, or when they\'ve finished.', suggestion: 'Find out what ' + (String(b.name || '').trim() || 'this app') + ' does and who it\'s for, then do the first thing you\'d use it for.' }; }],
     ['PUT', /^\/api\/apps\/([\w-]+)$/, function (m, b) { var a = findApp(m[1]); a.tagline = b.tagline || null; if ('goal' in b) a.goal = b.goal; return { app: appOut(a) }; }],
     ['POST', /^\/api\/apps\/([\w-]+)\/(pause|resume)$/, function (m) { findApp(m[1]).resting = m[2] === 'pause'; return { ok: true }; }],
     ['PUT', /^\/api\/apps\/([\w-]+)\/icon$/, function () { return { ok: true }; }],

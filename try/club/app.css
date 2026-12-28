@@ -127,6 +127,9 @@ body.testing .beta-bar, body.testing .proto-bar, body.testing .preview-bar, body
 }
 .preview-bar .row { justify-content: center; }
 main > .row { margin-bottom: 16px; }
+#next-step { margin: 16px 0; } .next-step { display: flex; gap: 20px; align-items: center; } .next-step .mascot { width: 72px; flex: none; }
+.preview-test { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; background: var(--card); color: var(--ink); overflow-wrap: anywhere; }
+.preview-test::backdrop { background: rgb(22 19 15 / .55); } .preview-test .screen { margin: 16px 0; padding: 20px; border: 2px solid var(--line); border-radius: 16px; } .preview-test .screen:focus { outline: none; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; } .filters button { min-height: 40px; padding: 6px 14px; font-size: .9rem; background: transparent; color: var(--ink); border: 2px solid var(--control-line, var(--line)); }
 .filters button[aria-pressed="true"] { background: var(--lime); color: #16130F; border-color: var(--lime); } .filters .n { font-weight: 500; opacity: .75; }
 .goal-eg { margin: 6px 0 8px; color: var(--ink); } #a-goal-h p:first-child { margin: 0; } #a-goal-check .note { margin-top: 12px; } #a-goal-check .note > p { margin: 0 0 8px; } .goal-try { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
