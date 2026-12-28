@@ -135,3 +135,8 @@ main > .row { margin-bottom: 16px; }
 .goal-eg { margin: 6px 0 8px; color: var(--ink); } #a-goal-h p:first-child { margin: 0; } #a-goal-check .note { margin-top: 12px; } #a-goal-check .note > p { margin: 0 0 8px; } .goal-try { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .example { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; margin: 10px 0; font-size: .875rem; } .example p { margin: 0 0 4px; } .more-examples { margin: 0 0 12px; }
 .goal-h p:first-child { margin: 0; } .more-options { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 10px 0; } .more-options[open] > summary { margin-bottom: 12px; } fieldset.tasks { border: 0; padding: 0; min-width: 0; } .main-task { margin: 6px 0; }
+/* Owner's queue: every record is a card of its own with a shaded title bar, so it's clear where one ends and the next starts. */
+.owner-sec { margin: 32px 0; } .records { list-style: none; padding: 0; margin: 0; display: grid; gap: 24px; }
+.record { background: var(--card); border: 1px solid var(--control-line, #B9AD98); border-radius: var(--r); padding: 0 20px 20px; min-width: 0; overflow-wrap: anywhere; }
+.record > :first-child { margin: 0 -20px 4px; padding: 14px 20px; background: color-mix(in srgb, var(--line) 50%, var(--card)); border-bottom: 1px solid var(--line); border-radius: calc(var(--r) - 1px) calc(var(--r) - 1px) 0 0; }
+.record > :first-child strong { font-size: 1.1rem; }

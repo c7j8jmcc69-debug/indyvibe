@@ -430,12 +430,12 @@ async function viewBuild() {
           <p class="hint">Your apps are never tested by people who build in the same category.</p></div>
         <div class="field"><label for="a-link">Link</label><input id="a-link" type="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="yourapp.com" required><p class="hint" id="a-link-hint">The address of your web app.</p></div>
       </div>
-      ${lookFields('a')}
       <div class="field"><label for="a-goal">Give testers one thing to do</label>
         <div class="hint" id="a-goal-h"><p>Something a stranger can finish, so they know when they're done. Say the goal, not the buttons to press.</p><p class="goal-eg"><strong id="a-eg-for">For example:</strong> <span id="a-eg"></span></p></div>
         <details class="small more-examples"><summary>See good and bad examples</summary>${[VAGUE_EXAMPLE, ...EXAMPLES].map(examplePair).join('')}</details>
         <textarea id="a-goal" maxlength="400" rows="3" aria-describedby="a-goal-h"></textarea><p class="hint">Does your app need a login? Put a test one here, never a real one.</p>
         <div id="a-goal-check" aria-live="polite"></div></div>
+      ${lookFields('a')}
       <p class="small muted" >Every new app gets a safety check before testers see it. Most pass within a few minutes. If yours needs a closer look, a person checks it, usually within one working day.</p>
       <div class="row"><button type="submit">Add app</button>${free ? '<button type="button" class="secondary" id="preview-app">Preview the test</button>' : ''}<button type="button" class="link" id="cancel-app">Cancel</button></div>
     </form>
@@ -574,7 +574,7 @@ const freeScript = (name, goal) => ({ intro: `You've just come across ${name} an
   final_question: SWITCH_QUESTION, value_question: 'Would you pay for this, or stick with what you do now? What decides it?' });
 
 // What a tester sees, screen by screen, before anything is sent (owner, 28 Dec 2026). Nothing is saved, and closing it goes back to the form as it was.
-function previewTest({ name, about, link, script }) {
+function previewTest({ name, about, link, script, sent = false }) { // sent: they're looking back at it, so there's nothing left to edit
   const tasks = script.tasks.map((t) => ({ ...t, goal: t.goal.trim() })).filter((t) => t.goal);
   if (!tasks.length) { toast('Write a task first.'); return; }
   const open = /^https:\/\/\S+$/.test(link || '') ? `<p><a class="btn secondary" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Open ${esc(name)}</a></p>` : '';
@@ -585,7 +585,7 @@ function previewTest({ name, about, link, script }) {
       <p class="hint">Testers press "Done" when they've finished, or "I'm stuck".${t.ask_ease ? ' Then they rate how easy it was, from 1 (very hard) to 5 (very easy).' : ''}</p>`),
     `<p class="small"><strong>Last question</strong></p><p>Answer this out loud:</p><h2>${esc(script.final_question)}</h2><p class="hint">Then they stop recording.</p>`,
     `<p class="small"><strong>After recording</strong></p><h2>${COST_QUESTION}</h2>${script.value_question?.trim() ? `<p class="hint">Once they've answered that, they see:</p><h2>${esc(script.value_question)}</h2>` : ''}<p class="hint">They type these answers, then send you the recording.</p>`];
-  const gaps = /\[.*\]/.test([script.intro, ...tasks.map((t) => t.goal), script.final_question, script.value_question].join(' '));
+  const gaps = !sent && /\[.*\]/.test([script.intro, ...tasks.map((t) => t.goal), script.final_question, script.value_question].join(' '));
   const box = document.createElement('dialog'); box.className = 'preview-test'; box.setAttribute('aria-label', 'Preview of your test'); let at = 0;
   const from = $('#preview-test') || $('#preview-app');
   const end = () => { if (!box.isConnected) return; if (box.open) box.close(); box.remove(); from?.focus(); };
@@ -594,7 +594,7 @@ function previewTest({ name, about, link, script }) {
     box.innerHTML = `<div class="row spread"><strong>What testers see</strong><span class="small muted">${at + 1} of ${screens.length}</span></div>
       ${gaps ? '<p class="note small">Replace the text in [square brackets] before you send this.</p>' : ''}
       <div class="screen stack" tabindex="-1">${screens[at]}</div>
-      <div class="row">${at ? '<button type="button" class="secondary" data-to="-1">Back</button>' : ''}${last ? '' : '<button type="button" data-to="1">Next</button>'}<button type="button" class="${last ? '' : 'link'}" data-close>${last ? 'Back to editing' : 'Close'}</button></div>`;
+      <div class="row">${at ? '<button type="button" class="secondary" data-to="-1">Back</button>' : ''}${last ? '' : '<button type="button" data-to="1">Next</button>'}<button type="button" class="${last ? '' : 'link'}" data-close>${last && !sent ? 'Back to editing' : 'Close'}</button></div>`;
     box.querySelectorAll('[data-to]').forEach((b) => b.onclick = () => { at += Number(b.dataset.to); show(); box.scrollTop = 0; box.querySelector('.screen').focus(); });
     box.querySelector('[data-close]').onclick = end;
   };
@@ -721,8 +721,10 @@ async function viewResults(m) {
   ${wait ? '<div id="next-step"></div>' : ''}
   ${[...ready, ...d.assignments.filter((a) => !ready.includes(a))].map((a) => resultCard(a, tasks, r.script, r.owner_backs)).join('')}
   ${ready.length ? fiveCard(app.tests_done) : ''}
-  <details class="card"><summary><strong>Your test script</strong></summary><p>${esc(r.script.intro)}</p><ol>${tasks.map((t) => `<li>${esc(t.goal)}</li>`).join('')}</ol>
-  <p><strong>Last question:</strong> ${esc(r.script.final_question)}</p>${r.script.value_question ? `<p><strong>Would they pay:</strong> ${esc(r.script.value_question)}</p>` : ''}</details>`;
+  <section class="card stack"><details><summary><strong>Your test script</strong></summary><p>${esc(r.script.intro)}</p><ol>${tasks.map((t) => `<li>${esc(t.goal)}</li>`).join('')}</ol>
+  <p><strong>Last question:</strong> ${esc(r.script.final_question)}</p>${r.script.value_question ? `<p><strong>Would they pay:</strong> ${esc(r.script.value_question)}</p>` : ''}</details>
+  <div><button type="button" class="secondary" id="preview-test">Preview the test</button></div></section>`;
+  $('#preview-test').onclick = () => previewTest({ name: app.name, about: `${app.platform_label} · about ${r.minutes} minutes`, link: app.link, script: r.script, sent: true });
   for (const a of d.assignments) if (a.recording && ['delivered', 'rated'].includes(a.status)) wirePlayer(a, tasks);
   if (wait) nextStep($('#next-step'));
   const stop = $('#stop-test');
@@ -1385,13 +1387,13 @@ async function viewOwner() {
   const stages = Object.entries(APP_STAGES).map(([k, [, label]]) => [k, label, d.apps.filter((a) => appStage(a) === k).length]).filter(([, , n]) => n);
   const filters = (id, label, all, list) => (list.length < 2 ? '' : `<div class="filters" role="group" aria-label="${label}">${[['', 'All', all], ...list].map(([k, l, n]) => `<button type="button" data-${id}="${k}" aria-pressed="false">${l} <span class="n">${n}</span></button>`).join('')}</div>`);
   // Empty kinds collapse to one line each, so a quiet day is a short page.
-  const sec = (key, title, n, body) => n ? `<section class="card" data-sec="${key}"><h2>${title} (${n})</h2>${body}</section>` : `<p class="small muted" data-sec="" style="margin:6px 0">${title}: nothing waiting.</p>`;
+  const sec = (key, title, n, body) => n ? `<section class="owner-sec" data-sec="${key}"><h2>${title} (${n})</h2>${body}</section>` : `<p class="small muted" data-sec="" style="margin:6px 0">${title}: nothing waiting.</p>`;
   main.innerHTML = `<h1>Owner's queue</h1>
   <div class="owner-tools"><button class="secondary" id="pv-start">View as a free tester</button><a class="btn secondary" href="#/free">Free tests</a><a class="btn secondary" href="#/practice">Last practice run</a><a class="btn secondary" href="#/panel">Paid testers</a></div>
   ${pr?.run ? `<p class="small">Your latest practice run: <a href="#/practice">${esc(pr.app.name)}, sent ${fmtDate(pr.run.recording.delivered_at)}</a></p>` : ''}
   <p class="muted">${total ? `${total} waiting.` : 'Nothing waiting.'} Target: under 30 minutes a day at 100 members.</p>
   ${filters('show', 'Show', total, tabs)}
-  ${sec('apps', 'New apps', d.apps.length, `${filters('stage', 'Show new apps by status', d.apps.length, stages)}<ul class="list">${d.apps.map((a) => `<li class="stack" data-in="${appStage(a)}"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> <span class="chip ${APP_STAGES[appStage(a)][0]}">${APP_STAGES[appStage(a)][1]}</span> by ${esc(a.builder)} · ${esc(a.platform_label)} · ${esc(a.category)}${tagline(a)}<br><a href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" class="small">${esc(a.link)}</a></div></div>
+  ${sec('apps', 'New apps', d.apps.length, `${filters('stage', 'Show new apps by status', d.apps.length, stages)}<ul class="records">${d.apps.map((a) => `<li class="stack record" data-in="${appStage(a)}"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> <span class="chip ${APP_STAGES[appStage(a)][0]}">${APP_STAGES[appStage(a)][1]}</span> by ${esc(a.builder)} · ${esc(a.platform_label)} · ${esc(a.category)}${tagline(a)}<br><a href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" class="small">${esc(a.link)}</a></div></div>
     <p class="small muted">Safety check: TestFlight, App Store, Google Play, prototype or https link only · free to download · no files to install · open it for 2 minutes · tasks don't ask for real details.</p>
     ${a.tasks.length ? `<div class="small"><strong>Test tasks</strong><ul>${a.tasks.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '<p class="note small"><strong>No test tasks yet.</strong> You can approve it once the builder adds some.</p>'}
     ${!a.tasks.length ? '' : a.url_scan && a.url_scan.verdict !== 'checking' ? `<div class="note small"><strong>Automatic check: ${a.url_scan.verdict === 'clear' ? 'looks safe' : 'have a look'}.</strong> ${esc(a.url_scan.about || '')}${a.url_scan.reasons.length ? `<ul>${a.url_scan.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>` : '<p class="small muted">Automatic check: not finished yet.</p>'}
@@ -1404,27 +1406,27 @@ async function viewOwner() {
     <details class="look"><summary class="small">Reject this app</summary><form class="stack" data-reject="${a.id}" novalidate>
       <div class="field"><label for="rej-${a.id}">Message</label><textarea id="rej-${a.id}" rows="5" maxlength="300" aria-describedby="rej-${a.id}-h">${esc(a.replies.reject)}</textarea><p class="hint" id="rej-${a.id}-h">Up to 300 characters. ${esc(a.builder)} gets it by email and sees it beside the app.</p></div>
       <div><button type="submit" class="danger">Reject and send</button></div></form></details></li>`).join('')}</ul>`)}
-  ${d.auto_approved.length ? sec('auto', 'Approved automatically, last 14 days', d.auto_approved.length, `<ul class="list">${d.auto_approved.map((a) => `<li class="stack"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> by ${esc(a.builder)} · ${fmtDate(a.approved_at)}<br><a href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" class="small">${esc(a.link)}</a>${a.about ? `<br><span class="small muted">${esc(a.about)}</span>` : ''}${a.note ? `<br><span class="small">${esc(a.note)}</span>` : ''}</div></div>
+  ${d.auto_approved.length ? sec('auto', 'Approved automatically, last 14 days', d.auto_approved.length, `<ul class="records">${d.auto_approved.map((a) => `<li class="stack record"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> by ${esc(a.builder)} · ${fmtDate(a.approved_at)}<br><a href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" class="small">${esc(a.link)}</a>${a.about ? `<br><span class="small muted">${esc(a.about)}</span>` : ''}${a.note ? `<br><span class="small">${esc(a.note)}</span>` : ''}</div></div>
     <div class="row"><button class="secondary" data-hold-app="${a.id}">Hold this app</button></div></li>`).join('')}</ul>`) : ''}
-  ${sec('requests', 'Test requests to check', d.requests.length, `<ul class="list">${d.requests.map((r) => `<li class="stack"><div><strong>${esc(r.app_name)}</strong> by ${esc(r.builder)} · ${fmtDate(r.created_at)}</div>
+  ${sec('requests', 'Test requests to check', d.requests.length, `<ul class="records">${d.requests.map((r) => `<li class="stack record"><div><strong>${esc(r.app_name)}</strong> by ${esc(r.builder)} · ${fmtDate(r.created_at)}</div>
     ${r.flags.length ? `<div class="note small"><strong>Flagged:</strong><ul>${r.flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></div>` : '<p class="small muted">Their first request: check the tasks are goals, with no real passwords, payments, personal details, downloads or unusual permissions.</p>'}
     <p class="small">${esc(r.script.intro)}</p><ol class="small">${(r.script.tasks || []).map((t) => `<li>${esc(t.goal)}</li>`).join('')}</ol>
     ${r.best_if ? `<p class="small muted">Best if the tester ${esc(r.best_if)}</p>` : ''}
     <div class="row"><button data-req-ok="${r.id}">Approve</button><button class="danger" data-req-no="${r.id}">Reject and return the credits</button></div></li>`).join('')}</ul>`)}
-  ${sec('recordings', 'Recordings', d.recordings.length, `<ul class="list">${d.recordings.map((r) => { const k = kindOf('recording', r.id); return `<li class="stack"><div><strong>${esc(r.tester)}</strong> tested ${esc(r.app_name)} · ${fmtTime(r.duration_ms)} <span class="chip ${k === 'failed_checks' ? 'bad' : 'info'}">${esc(KIND_LABEL[k] || k)}</span></div>
+  ${sec('recordings', 'Recordings', d.recordings.length, `<ul class="records">${d.recordings.map((r) => { const k = kindOf('recording', r.id); return `<li class="stack record"><div><strong>${esc(r.tester)}</strong> tested ${esc(r.app_name)} · ${fmtTime(r.duration_ms)} <span class="chip ${k === 'failed_checks' ? 'bad' : 'info'}">${esc(KIND_LABEL[k] || k)}</span></div>
     ${r.checks?.notes?.length ? `<ul class="small">${r.checks.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
     <video controls playsinline preload="metadata" src="/api/recordings/${r.id}/video" style="max-height:260px"></video>
     <p class="small muted">Skim it: voice heard, tasks attempted, nothing private on screen.</p>
     <div class="row">${k === 'recording_spot_check' ? `<button data-rec="${r.id}" data-act="ok">Looks fine</button>` : `<button data-rec="${r.id}" data-act="deliver">Deliver to the builder</button><button class="secondary" data-rec="${r.id}" data-act="rerecord">Ask for a re-record</button>`}</div></li>`; }).join('')}</ul>`)}
-  ${sec('reports', 'Reports', d.reports.length, `<ul class="list">${d.reports.map((r) => `<li class="stack"><div><strong>${esc(r.reporter)}</strong> reported ${r.app ? `${r.target_type === 'recording' ? 'a recording of ' : ''}${esc(r.app.name)}` : `a ${esc(r.target_type)} (${esc(r.target_id)})`}: ${esc(r.details || r.reason)} <span class="small muted">${fmtDate(r.created_at)}</span></div>
+  ${sec('reports', 'Reports', d.reports.length, `<ul class="records">${d.reports.map((r) => `<li class="stack record"><div><strong>${esc(r.reporter)}</strong> reported ${r.app ? `${r.target_type === 'recording' ? 'a recording of ' : ''}${esc(r.app.name)}` : `a ${esc(r.target_type)} (${esc(r.target_id)})`}: ${esc(r.details || r.reason)} <span class="small muted">${fmtDate(r.created_at)}</span></div>
     <p class="small muted">Act under terms sections 6 and 8. Reply to the member within 2 working days.</p>
     <div class="row">${r.app?.listed ? `<button class="danger" data-hold="${r.id}">Hold this app</button>` : ''}<button data-report-done="${r.id}">Record what I did</button></div></li>`).join('')}</ul>`)}
-  ${sec('appeals', 'Rating appeals', d.appeals.length, `<ul class="list">${d.appeals.map((a) => `<li class="stack"><div><strong>${esc(a.tester)}</strong>'s test of ${esc(a.app_name)} was rated ${a.stars} star${a.stars > 1 ? 's' : ''}.</div>
+  ${sec('appeals', 'Rating appeals', d.appeals.length, `<ul class="records">${d.appeals.map((a) => `<li class="stack record"><div><strong>${esc(a.tester)}</strong>'s test of ${esc(a.app_name)} was rated ${a.stars} star${a.stars > 1 ? 's' : ''}.</div>
     ${a.note ? `<p class="small">Builder: ${esc(a.note)}</p>` : ''}${a.reason ? `<p class="small">Tester: ${esc(a.reason)}</p>` : ''}
     <div class="row"><button data-appeal-act="overturn" data-id="${a.assignment_id}">Overturn: give the credit</button><button class="secondary" data-appeal-act="keep" data-id="${a.assignment_id}">Keep the rating</button></div></li>`).join('')}</ul>`)}
-  ${sec('untaken', 'Tests nobody has taken', untaken.length, `<p class="small muted">Open for 48 hours or more with no tester. Clearing one only removes it from this page: the test stays open to members.</p><ul class="list">${untaken.map((i) => `<li class="stack"><div><strong>${esc(i.app_name || 'Removed app')}</strong>${i.builder ? ` by ${esc(i.builder)}` : ''}${i.app_platform_label ? ` · ${esc(i.app_platform_label)}` : ''}${i.asked_at ? ` · <span class="small muted">asked ${fmtDate(i.asked_at)}</span>` : ''}</div>
+  ${sec('untaken', 'Tests nobody has taken', untaken.length, `<p class="small muted">Open for 48 hours or more with no tester. Clearing one only removes it from this page: the test stays open to members.</p><ul class="records">${untaken.map((i) => `<li class="stack record"><div><strong>${esc(i.app_name || 'Removed app')}</strong>${i.builder ? ` by ${esc(i.builder)}` : ''}${i.app_platform_label ? ` · ${esc(i.app_platform_label)}` : ''}${i.asked_at ? ` · <span class="small muted">asked ${fmtDate(i.asked_at)}</span>` : ''}</div>
     <div class="row"><button class="secondary" data-match="${i.ref_id}">Match a member by hand</button><button class="link" data-done="${i.id}" aria-label="Clear ${esc(i.app_name || 'this test')} from this page">Clear from this page</button></div></li>`).join('')}</ul>`)}
-  ${sec('other', 'Other', other.length, `<ul class="list">${other.map((i) => `<li class="stack"><div><span class="chip info">${esc(KIND_LABEL[i.kind])}</span> ${i.member_name ? `<strong>${esc(i.member_name)}</strong> <span class="small muted">${esc(i.ref_id)}</span> · ` : i.kind === 'storage_high' ? '' : `${esc(i.ref_type)} ${esc(i.ref_id)} · `}${fmtDate(i.created_at)}</div>
+  ${sec('other', 'Other', other.length, `<ul class="records">${other.map((i) => `<li class="stack record"><div><span class="chip info">${esc(KIND_LABEL[i.kind])}</span> ${i.member_name ? `<strong>${esc(i.member_name)}</strong> <span class="small muted">${esc(i.ref_id)}</span> · ` : i.kind === 'storage_high' ? '' : `${esc(i.ref_type)} ${esc(i.ref_id)} · `}${fmtDate(i.created_at)}</div>
     ${i.kind === 'removal_review' ? `<p class="small muted">3 of this tester's last 5 tests were rated below 3. Warn or remove; refund the unused part of the year in Stripe unless the breach was serious.</p>
       <div class="row"><button class="secondary" data-member="${i.ref_id}" data-act="warn">Warn</button><button class="danger" data-member="${i.ref_id}" data-act="remove">Remove</button></div>`
     : i.kind === 'storage_high' ? `<p class="small muted">${esc(i.note || '')} Recordings are deleted 90 days after delivery, so space frees up on its own. To make room sooner, discard old recordings; to raise the ceiling (R2 then bills about $0.015 per GB a month), change STORAGE_CAP_BYTES in wrangler.jsonc and redeploy.</p>

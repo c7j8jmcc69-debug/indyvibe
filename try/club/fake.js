@@ -43,7 +43,7 @@
   };
   var appOut = function (a) { return Object.assign({ icon: null, tagline: null, goal: null, resting: false, tests_done: db.requests.filter(function (r) { return r.app_id === a.id; }).reduce(function (t, r) { return t + r.assignments.length; }, 0), first_test: firstTest(a) }, a); };
   var reqOut = function (r) { var app = db.apps.filter(function (a) { return a.id === r.app_id; })[0] || { id: r.app_id, name: 'Removed app', platform_label: '', category: '' };
-    return { id: r.id, first_test: !!r.first_test, app: { id: app.id, name: app.name, platform: app.platform, platform_label: app.platform_label, category: app.category }, script: r.script, best_if: r.best_if || null, slots: r.slots, reopens: 0,
+    return { id: r.id, first_test: !!r.first_test, app: { id: app.id, name: app.name, platform: app.platform, platform_label: app.platform_label, category: app.category }, script: r.script, minutes: r.minutes || 15, best_if: r.best_if || null, slots: r.slots, reopens: 0,
       status: r.status, created_at: r.created_at, filled: r.assignments.length, delivered: r.assignments.length, to_watch: r.assignments.filter(function (a) { return !a.rating; }).length, task_count: r.script.tasks.length }; };
   var findApp = function (x) { return db.apps.filter(function (a) { return a.id === x; })[0] || fail(404, 'App not found.'); };
 
@@ -119,7 +119,7 @@
     ['POST', /^\/api\/requests$/, function (m, b) {
       if (balance() < b.slots) fail(409, 'You have ' + balance() + ' credit' + (balance() === 1 ? '' : 's') + '. Give a test to earn more, or ask for fewer testers.');
       if (!String(b.script.intro || '').trim()) fail(400, 'Add an intro: the situation the tester imagines.');
-      var a = findApp(b.app_id); var r = { id: id('r'), app_id: a.id, script: b.script, best_if: b.best_if, slots: b.slots, status: 'open', created_at: iso(), assignments: [] };
+      var a = findApp(b.app_id); var r = { id: id('r'), app_id: a.id, script: b.script, best_if: b.best_if, minutes: b.minutes, slots: b.slots, status: 'open', created_at: iso(), assignments: [] };
       db.requests.unshift(r); db.ledger.unshift({ created_at: iso(), delta: -b.slots, label: 'Test of ' + a.name + ' requested' }); return { request: { id: r.id } }; }],
     ['GET', /^\/api\/requests\/([\w-]+)$/, function (m) { var r = db.requests.filter(function (x) { return x.id === m[1]; })[0] || fail(404, 'Test not found.');
       return { request: reqOut(r), app: appOut(db.apps.filter(function (a) { return a.id === r.app_id; })[0] || { id: r.app_id, name: 'Removed app', platform_label: '', status: 'approved' }), assignments: r.assignments }; }],
