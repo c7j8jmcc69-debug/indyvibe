@@ -86,15 +86,17 @@ async function api(path, opts = {}) {
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3500); }
 function chip(status) {
   const map = {
-    pending: ['warn', 'Waiting for approval'], approved: ['ok', 'Approved'], rejected: ['bad', 'Not approved'],
+    pending: ['warn', 'Being checked'], approved: ['ok', 'Approved'], rejected: ['bad', 'Not approved'],
     open: ['ok', 'Open'], claimed: ['info', 'Taken, not started'], recording: ['info', 'Recording'], in_review: ['warn', 'Quick check by Indy Vibe'],
     delivered: ['ok', 'Ready to watch'], rated: ['info', 'Rated'], released: ['info', 'Given back'], cancelled: ['info', 'Cancelled'],
     discarded: ['info', 'Given back'], expired: ['info', 'Time ran out'], pending_review: ['warn', 'Quick check by Indy Vibe'], closed: ['info', 'Closed'],
-    paused: ['info', 'Removed'],
+    paused: ['info', 'Removed'], resting: ['warn', 'Testing paused'],
   };
   const [k, label] = map[status] || ['info', status];
   return `<span class="chip ${k}">${esc(label)}</span>`;
 }
+// "Open" only when testers can really see the test: its app must be approved, and testing not paused.
+const testStatus = (r, app) => (r.status !== 'open' ? r.status : app.status !== 'approved' ? app.status : app.resting ? 'resting' : 'open');
 async function refreshMe() {
   const d = await api('/api/me');
   state.me = d.member; state.balance = d.balance;
@@ -535,15 +537,18 @@ const TEMPLATES = {
   // "What would you expect this app to cost?" is asked after recording. Why: reports/Writing good test tasks.md (main branch).
   main: { label: 'Main job and would they pay', intro: 'You\'ve just come across this and want to see whether it\'s for you.', goalAt: 2, tasks: [
     { goal: 'Before you tap or click anything, look at the first screen. What is this for, who is it for, and what would you do first?', ask_ease: false },
-    { goal: 'When did you last need to [the job your app does]? Say what you did, what you used and anything you paid for. If it never comes up, say so.', ask_ease: false },
-    { goal: '[What they need, with made-up details.] Stop when [what they\'d have at the end].', ask_ease: true }],
-    final_question: SWITCH_QUESTION, value_question: 'At [your price], would you buy this or stick with what you do now? What decides it?' },
-  onboarding: { label: 'First-time setup', intro: 'You\'ve just heard about this app from a friend and want to try it.', tasks: [
+    { goal: 'When did you last need something like this? Say what you did, what you used and anything you paid for. If it never comes up, say so.', ask_ease: false },
+    { goal: '', ask_ease: true }],
+    final_question: SWITCH_QUESTION },
+  onboarding: { label: 'First-time setup', intro: 'You\'ve just heard about this app from a friend and want to try it.', goalAt: 0, tasks: [
     { goal: 'Get set up so the app is ready to use for you.', ask_ease: true },
     { goal: 'Do the first useful thing the app offers.', ask_ease: true }],
-    final_question: 'What\'s the main thing that would stop you using this again?', value_question: '' },
-  blank: { label: 'Start from blank', intro: '', tasks: [{ goal: '', ask_ease: true }, { goal: '', ask_ease: true }, { goal: '', ask_ease: true }], final_question: SWITCH_QUESTION, value_question: '' },
+    final_question: 'What\'s the main thing that would stop you using this again?' },
+  blank: { label: 'Start from blank', intro: '', goalAt: 0, tasks: [{ goal: '', ask_ease: true }], final_question: SWITCH_QUESTION },
 };
+// The builder types a price; we ask the question. No price (or a free app) means no question: testers always say what they'd expect to pay.
+const payQuestion = (typed) => { const p = typed.trim(); if (!p || /^(free|none|[£$€]?0+([.,]0+)?)$/i.test(p)) return '';
+  return `At ${/^\d+([.,]\d{1,2})?$/.test(p) ? `£${p}` : p}, would you buy this or stick with what you do now? What decides it?`; };
 const EXAMPLES = [
   ['Tap New Quote and add a client.', 'A customer wants a price for painting a room, 4 m by 3 m. Get a quote ready. Stop before you send it.', 'Button names give the answer away.'],
   ['How would you book a haircut?', 'You need a haircut on Saturday before noon. Book one as Sam Test. Stop when you\'re sure it\'s booked.', 'Doing beats guessing.'],
@@ -557,7 +562,7 @@ function scriptWarningsLocal(s) {
   if (/\b(tap|click|press|select)\s+(the\s+)?["“'‘]?[A-Z]/.test(text) || /["“].{1,20}["”]\s+button/i.test(text)) w.push('A task names a button or menu. Describe the goal instead, or you give the answer away.');
   if (/\b(your|real|own)\s+(password|card|bank|address|phone number)/i.test(text)) w.push('Never ask for real personal or payment details. Give testers a test login and fake data.');
   if (/\[.*\]/.test(text + s.value_question)) w.push('Replace the text in [square brackets] with your own.');
-  if (/\b(find|see|check|look at|work out)\b[^.?!]{0,25}\b(what (it|this|the app) costs?|how much (it|this|the app) costs?|the pric(e|ing) of (it|this|the app))\b(?! to\b)|\bpricing page\b|\bwould you (pay|buy)\b/i.test(text)) w.push('A task shows or asks about your price. Testers say what they\'d expect to pay after recording, so keep your price for "Would they pay?" below.');
+  if (/\b(find|see|check|look at|work out)\b[^.?!]{0,25}\b(what (it|this|the app) costs?|how much (it|this|the app) costs?|the pric(e|ing) of (it|this|the app))\b(?! to\b)|\bpricing page\b|\bwould you (pay|buy)\b/i.test(text)) w.push('A task shows or asks about your price. Testers say what they\'d expect to pay after recording, so keep it out of the tasks.');
   if (s.tasks.some((t) => /^\s*(how )?would you\b/i.test(t.goal))) w.push('A task asks what they would do. Ask them to do it instead: watching beats guessing.');
   if (/review|rate (us|the app)/i.test(text)) w.push('Don\'t ask for App Store ratings or reviews. That breaks App Store rules.');
   return w;
@@ -597,15 +602,19 @@ function previewTest({ name, about, link, script }) {
   show(); main.append(box); box.showModal(); box.querySelector('.screen').focus();
 }
 
+// Two things only the builder knows, the main task and the price, come first. The rest is filled in, under More options (owner, 28 Dec 2026).
 async function viewNewTest(_m, params) {
   const [{ apps }] = await Promise.all([api('/api/apps')]);
   const app = apps.find((a) => a.id === params.get('app')) || apps[0];
   if (!app) { location.hash = '#/build'; return; }
   if (isFree()) { location.hash = '#/more'; return; }
-  let s = structuredClone(TEMPLATES.main); if (app.goal) s.tasks[TEMPLATES.main.goalAt].goal = app.goal; // the task they gave with the app
+  const start = (key, goal) => { const x = structuredClone(TEMPLATES[key]); x.tasks[x.goalAt].main = true; if (goal && !x.tasks[x.goalAt].goal) x.tasks[x.goalAt].goal = goal; return x; };
+  let key = 'main'; let mine = app.goal || ''; // the task they gave with the app, or have typed here
+  let s = start(key, mine); let price = ''; let more = false;
   const render = () => {
     const most = state.me.is_owner ? 5 : Math.min(5, Math.max(0, state.balance || 0)); // only as many testers as they can pay for
     const cost = Math.max(1, Math.min(most, Number($('#slots')?.value || 1))); const minutes = Number($('#minutes')?.value || 15);
+    const at = s.tasks.findIndex((t) => t.main);
     main.innerHTML = `
     <p><a href="#/build">← Your apps</a></p>
     <h1>Ask for a test of ${esc(app.name)}</h1>
@@ -613,63 +622,73 @@ async function viewNewTest(_m, params) {
     ${most ? '' : '<p class="note"><strong>You need 1 credit to send this.</strong> <a href="#/test">Test someone\'s app</a> to earn one. You can still write and preview a test here, but it isn\'t saved until you send it.</p>'}
     <div class="grid side">
     <form id="tf" class="card stack" novalidate>
-      <div class="field"><label for="tpl">Start from</label><select id="tpl">${Object.entries(TEMPLATES).map(([k, t]) => `<option value="${k}">${t.label}</option>`).join('')}</select></div>
-      <div class="field"><label for="intro">The situation</label><textarea id="intro" aria-describedby="intro-h" >${esc(s.intro)}</textarea><p class="hint" id="intro-h">Say why they're here, in a sentence. Don't explain what the app does: their first look tests that.</p></div>
-      <fieldset class="field" style="border:0;padding:0"><legend><strong>Tasks</strong> <span class="muted small">(goals, not buttons)</span></legend>
-        <p class="hint">Say what they need, give made-up details, and say when to stop. Don't use the words on your buttons.</p>
-        ${examplePair(EXAMPLES[0])}
-        <details class="small more-examples"><summary>More examples</summary>${EXAMPLES.slice(1).map(examplePair).join('')}</details>
-        ${s.tasks.map((t, i) => `<div class="task"><span class="num" aria-hidden="true">${i + 1}</span>
-          <div><label class="sr" for="goal${i}" style="font-weight:500">Task ${i + 1}</label><textarea id="goal${i}" data-goal="${i}" rows="2">${esc(t.goal)}</textarea>
-          <label class="check small"><input type="checkbox" data-ease="${i}" ${t.ask_ease ? 'checked' : ''}> Ask "How easy was that? 1 to 5" after this task</label></div>
-          <button type="button" class="link" data-del="${i}" aria-label="Remove task ${i + 1}" ${s.tasks.length < 2 ? 'disabled' : ''}>Remove</button></div>`).join('')}
-        <button type="button" class="secondary" id="add-task" ${s.tasks.length >= 6 ? 'disabled' : ''}>Add a task</button>
-      </fieldset>
-      <div class="field"><label for="final">Last question (they answer out loud)</label><textarea id="final" rows="2" maxlength="300" aria-describedby="final-h">${esc(s.final_question)}</textarea><p class="hint" id="final-h">Ask what they'd do and why, not whether they like it.</p></div>
-      <div class="field"><label for="value">Would they pay? (optional)</label><textarea id="value" rows="2" maxlength="300" aria-describedby="value-h">${esc(s.value_question)}</textarea>
-        <p class="hint" id="value-h">Testers first say what they'd expect to pay. Keep prices out of the tasks above, or you'll sway that answer. Leave this empty if your app is free.</p></div>
-      <div class="field"><label for="minutes">About how long?</label><select id="minutes">${[10, 15, 20].map((n) => `<option value="${n}" ${n === minutes ? 'selected' : ''}>${n} minutes</option>`).join('')}</select>
-        <p class="hint">Three tasks fit in about 15 minutes. Shorter tests get taken sooner.</p></div>
+      <div class="field"><label for="goal${at}">Give testers one thing to do</label>
+        <div class="hint goal-h" id="goal-h"><p>Say what they need, with made-up details, and when to stop.</p><p class="goal-eg"><strong>For example:</strong> "${esc(GOAL_EXAMPLES[app.category] || GOAL_EXAMPLE)}"</p></div>
+        <details class="small more-examples"><summary>See good and bad examples</summary>${[VAGUE_EXAMPLE, ...EXAMPLES].map(examplePair).join('')}</details>
+        <textarea id="goal${at}" data-goal="${at}" maxlength="400" rows="3" aria-describedby="goal-h">${esc(s.tasks[at].goal)}</textarea></div>
+      <div class="field"><label for="price">Your price (optional)</label><input id="price" maxlength="40" autocomplete="off" value="${esc(price)}" placeholder="£4.99 a month" aria-describedby="price-h">
+        <p class="hint" id="price-h">We ask if they'd pay it, after they've said what they'd expect to pay. Leave it empty if your app is free.</p></div>
       <div class="field"><label for="slots">How many testers?</label><select id="slots">${[1, 2, 3, 4, 5].slice(0, Math.max(1, most)).map((n) => `<option ${n === cost ? 'selected' : ''}>${n}</option>`).join('')}</select>
-        <p class="hint">We recommend five tests in total: that's usually enough to see which problems keep coming up. ${app.tests_done ? `This app has ${app.tests_done} so far.` : 'You can ask for them one at a time.'} Testers find problems. They can't tell you how many people will buy.</p>
-        <p class="hint" id="cost">${state.me.is_owner ? 'House apps use no credits.' : `Uses ${cost} credit${cost > 1 ? 's' : ''}. You have ${state.balance}.${most && most < 5 ? ' <a href="#/test">Test more apps</a> to earn more.' : ''} If a test is rated 1 or 2 stars, we find you another tester for free, once.`}</p></div>
-      <div class="field"><label for="bestif">Best if the tester… (optional)</label><input id="bestif" maxlength="200" value="${esc(s.best_if || '')}" placeholder="has sent an invoice this month">
-        <p class="hint">Price answers mean most from people who have this problem. Testers whose profile matches see your test first. Nobody is hidden from it, and testers fill in their profile only if they want to.</p></div>
+        <p class="hint" id="cost">${state.me.is_owner ? 'House apps use no credits.' : `Uses ${cost} credit${cost > 1 ? 's' : ''}. You have ${state.balance}.${most && most < 5 ? ' <a href="#/test">Test more apps</a> to earn more.' : ''}`} We recommend five tests in total${app.tests_done ? `; this app has ${app.tests_done} so far` : ''}.</p></div>
+      <details class="more-options" id="more" ${more ? 'open' : ''}><summary><strong>More options</strong> ${key === 'blank' ? '' : '<span class="small muted">The rest of the test is filled in for you</span>'}</summary><div class="stack">
+        <div class="field"><label for="tpl">Start from</label><select id="tpl">${Object.entries(TEMPLATES).map(([k, t]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${t.label}</option>`).join('')}</select></div>
+        <div class="field"><label for="intro">The situation</label><textarea id="intro" aria-describedby="intro-h">${esc(s.intro)}</textarea><p class="hint" id="intro-h">Say why they're here, in a sentence. Don't explain what the app does: their first look tests that.</p></div>
+        <fieldset class="field tasks"><legend><strong>All the tasks, in order</strong></legend>
+          ${s.tasks.map((t, i) => `<div class="task"><span class="num" aria-hidden="true">${i + 1}</span>
+            <div>${t.main ? '<p class="main-task"><strong>Your main task</strong>, from the top of this form.</p>' : `<label class="sr" for="goal${i}">Task ${i + 1}</label><textarea id="goal${i}" data-goal="${i}" maxlength="400" rows="2">${esc(t.goal)}</textarea>`}
+            <label class="check small"><input type="checkbox" data-ease="${i}" ${t.ask_ease ? 'checked' : ''}> Ask "How easy was that? 1 to 5" after this task</label></div>
+            ${t.main ? '' : `<button type="button" class="link" data-del="${i}" aria-label="Remove task ${i + 1}">Remove</button>`}</div>`).join('')}
+          <button type="button" class="secondary" id="add-task" ${s.tasks.length >= 6 ? 'disabled' : ''}>Add a task</button>
+        </fieldset>
+        <div class="field"><label for="final">Last question (they answer out loud)</label><textarea id="final" rows="2" maxlength="300" aria-describedby="final-h">${esc(s.final_question)}</textarea><p class="hint" id="final-h">Ask what they'd do and why, not whether they like it.</p></div>
+        <div class="field"><label for="value">Would they pay?</label><textarea id="value" rows="2" maxlength="300" aria-describedby="value-h">${esc(s.value_question || '')}</textarea>
+          <p class="hint" id="value-h">Changing your price above rewrites this question. Testers find problems. They can't tell you how many people will buy.</p></div>
+        <div class="field"><label for="minutes">About how long?</label><select id="minutes">${[10, 15, 20].map((n) => `<option value="${n}" ${n === minutes ? 'selected' : ''}>${n} minutes</option>`).join('')}</select>
+          <p class="hint">Three tasks fit in about 15 minutes.</p></div>
+        <div class="field"><label for="bestif">Best if the tester…</label><input id="bestif" maxlength="200" value="${esc(s.best_if || '')}" placeholder="has sent an invoice this month">
+          <p class="hint">Testers whose profile matches see your test first. Nobody is hidden from it, and testers fill in their profile only if they want to.</p></div>
+      </div></details>
       <div id="warn" aria-live="polite"></div>
-      <p class="hint">Do your own test first, start to finish, as if you'd never seen the app.</p>
       <div class="row"><button type="submit" ${most ? '' : 'disabled'}>Ask for ${cost > 1 ? `${cost} tests` : 'a test'}</button><button type="button" class="secondary" id="preview-test">Preview the test</button><a href="#/build" class="link">Cancel</a></div>
     </form>
-    <aside class="card small stack"><h3>Writing tasks that work</h3>
-      <p><strong>Goals, not buttons.</strong> "Split a £64 bill between three friends" works. "Tap Split" gives the answer away.</p>
-      <p><strong>Three tasks is plenty.</strong> A first look, the last time they needed this, and the main job.</p>
-      <p><strong>No real details.</strong> Give a test login and fake data in the situation if they need one.</p>
-      <p><strong>Testers think out loud.</strong> You'll hear what they expect, what surprises them and where they'd give up.</p>
+    <aside class="card small stack"><h3>Before you send it</h3>
+      <p><strong>Try it yourself first</strong>, start to finish, as if you'd never seen the app.</p>
+      <p><strong>No real details.</strong> If they need to sign in, put a test login in your task.</p>
+      <p><strong>A poor test is replaced.</strong> If you rate one 1 or 2 stars, we find you another tester for free, once.</p>
       <img class="mascot" src="jlo-sitting.webp" width="371" height="480" alt="" style="width:90px">
     </aside></div>`;
     const sync = () => {
-      s.intro = $('#intro').value; s.final_question = $('#final').value; s.value_question = $('#value').value; s.best_if = $('#bestif').value;
+      s.intro = $('#intro').value; s.final_question = $('#final').value; s.value_question = $('#value').value; s.best_if = $('#bestif').value; price = $('#price').value;
       $$('[data-goal]').forEach((t) => { s.tasks[t.dataset.goal].goal = t.value; });
       $$('[data-ease]').forEach((c) => { s.tasks[c.dataset.ease].ask_ease = c.checked; });
       const w = scriptWarningsLocal(s);
       $('#warn').innerHTML = w.length ? `<div class="note small"><strong>Check before you send:</strong><ul>${w.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
     };
+    const fix = (msg, id) => { toast(msg); const el = $(id); if (el.closest('#more')) $('#more').open = true; el.focus(); };
+    const problem = () => { // the first thing that would stop it being sent, and where to put it right
+      const gap = s.tasks.findIndex((t) => /\[.*\]/.test(t.goal));
+      return !s.tasks[at].goal.trim() ? ['Give testers one thing to do first.', `#goal${at}`] : !s.intro.trim() ? ['Add the situation: why they\'re here.', '#intro'] : !s.final_question.trim() ? ['Add a last question.', '#final']
+        : gap >= 0 ? ['Replace the text in [square brackets] first.', `#goal${gap}`] : /\[.*\]/.test(s.intro) ? ['Replace the text in [square brackets] first.', '#intro'] : /\[.*\]/.test(s.value_question) ? ['Replace the text in [square brackets] first.', '#value'] : null;
+    };
+    $('#price').addEventListener('input', () => { $('#value').value = payQuestion($('#price').value); }); // before the form's own listener reads it
     $('#tf').addEventListener('input', sync); sync();
-    $('#tpl').value = Object.keys(TEMPLATES).find((k) => TEMPLATES[k].label === s.label) || 'main';
-    $('#tpl').onchange = (e) => { s = structuredClone(TEMPLATES[e.target.value]); if (s.goalAt && app.goal) s.tasks[s.goalAt].goal = app.goal; render(); };
-    $('#slots').onchange = () => { sync(); render(); };
+    $('#more').ontoggle = () => { more = $('#more').open; };
+    $('#tpl').onchange = (e) => { sync(); if (!TEMPLATES[key].tasks[TEMPLATES[key].goalAt].goal) mine = s.tasks[at].goal; const keep = s.best_if;
+      key = e.target.value; s = start(key, mine); s.best_if = keep; s.value_question = payQuestion(price); render(); $('#tpl').focus(); };
+    $('#slots').onchange = () => { sync(); render(); $('#slots').focus(); };
     $('#add-task').onclick = () => { sync(); s.tasks.push({ goal: '', ask_ease: true }); render(); $(`#goal${s.tasks.length - 1}`).focus(); };
-    $$('[data-del]').forEach((b) => b.onclick = () => { sync(); s.tasks.splice(Number(b.dataset.del), 1); render(); });
-    $('#preview-test').onclick = () => { sync(); previewTest({ name: app.name, about: `${app.platform_label} · about ${$('#minutes').value} minutes`, link: app.link, script: s }); };
+    $$('[data-del]').forEach((b) => b.onclick = () => { sync(); s.tasks.splice(Number(b.dataset.del), 1); render(); $('#add-task').focus(); });
+    $('#preview-test').onclick = () => { sync(); if (!s.tasks[at].goal.trim()) { fix('Give testers one thing to do first.', `#goal${at}`); return; }
+      previewTest({ name: app.name, about: `${app.platform_label} · about ${$('#minutes').value} minutes`, link: app.link, script: s }); };
     $('#tf').onsubmit = async (ev) => {
-      ev.preventDefault(); sync();
-      if (/\[.*\]/.test([s.intro, ...s.tasks.map((t) => t.goal), s.value_question].join(' '))) { toast('Replace the text in [square brackets] first.'); return; }
+      ev.preventDefault(); sync(); const wrong = problem(); if (wrong) { fix(...wrong); return; }
       try {
-        const d = await api('/api/requests', { method: 'POST', body: { app_id: app.id, slots: Number($('#slots').value), minutes: Number($('#minutes').value), best_if: s.best_if, script: { ...s, tasks: s.tasks.filter((t) => t.goal.trim()) } } });
+        const script = { intro: s.intro, tasks: s.tasks.filter((t) => t.goal.trim()).map(({ goal, ask_ease }) => ({ goal, ask_ease })), final_question: s.final_question, value_question: s.value_question };
+        const d = await api('/api/requests', { method: 'POST', body: { app_id: app.id, slots: Number($('#slots').value), minutes: Number($('#minutes').value), best_if: s.best_if, script } });
         toast(d.owner_check ? 'Sent. We check it before testers see it: usually a few minutes, or up to one working day if a person needs to look.' : d.app_pending ? 'Saved. Testers see it once Indy Vibe approves the app.' : 'Your test is in the queue. We\'ll email you when a recording is ready.');
         location.hash = `#/request/${d.request.id}`;
       } catch (e) { toast(e.message); }
     };
-    s.label = TEMPLATES[$('#tpl').value]?.label;
   };
   render();
 }
@@ -694,14 +713,14 @@ async function viewResults(m) {
   const wait = !ready.length && !app.resting && !state.me.is_owner && ['open', 'pending_review'].includes(r.status);
   main.innerHTML = `
   <p><a href="#/build">← Your apps and tests</a></p>
-  <div class="row spread"><h1>${esc(app.name)}</h1><div class="row">${chip(r.status)}${!r.first_test && ['open', 'pending_review'].includes(r.status) && (r.filled ?? 0) < r.slots ? '<button class="link" id="stop-test">Stop this test</button>' : ''}</div></div>
+  <div class="row spread"><h1>${esc(app.name)}</h1><div class="row">${chip(testStatus(r, app))}${!r.first_test && ['open', 'pending_review'].includes(r.status) && (r.filled ?? 0) < r.slots ? '<button class="link" id="stop-test">Stop this test</button>' : ''}</div></div>
   <p class="muted">${esc(app.platform_label)} · ${testerCount(r, r.slots + r.reopens)} · asked ${fmtDate(r.created_at)}${r.best_if ? ` · best if the tester ${esc(r.best_if)}` : ''}</p>
   ${r.status === 'pending_review' ? '<p class="note small">We check a member\'s first test, and any wording that might put testers at risk, before testers see it. It usually takes a few minutes, or up to one working day if a person needs to look.</p>' : ''}
-  ${ready.length ? fiveCard(app.tests_done) : ''}
   ${ready.length > 1 ? `<section class="card"><h2>Across ${ready.length} testers</h2>${summaryTable(tasks, ready)}</section>` : ''}
   ${d.assignments.length ? '' : `<div class="card empty">No tester yet. ${app.resting ? 'Testing is paused, so new testers can\'t see it. Resume it from Your apps.' : r.first_test && !r.owner_backs ? 'We can\'t promise when a member will take it, but we\'ll email you when your test is ready.' : 'We\'ll email you when a recording is ready.'} ${app.status === 'pending' ? 'Indy Vibe is still checking your app.' : ''}</div>`}
   ${wait ? '<div id="next-step"></div>' : ''}
-  ${d.assignments.map((a) => resultCard(a, tasks, r.script, r.owner_backs)).join('')}
+  ${[...ready, ...d.assignments.filter((a) => !ready.includes(a))].map((a) => resultCard(a, tasks, r.script, r.owner_backs)).join('')}
+  ${ready.length ? fiveCard(app.tests_done) : ''}
   <details class="card"><summary><strong>Your test script</strong></summary><p>${esc(r.script.intro)}</p><ol>${tasks.map((t) => `<li>${esc(t.goal)}</li>`).join('')}</ol>
   <p><strong>Last question:</strong> ${esc(r.script.final_question)}</p>${r.script.value_question ? `<p><strong>Would they pay:</strong> ${esc(r.script.value_question)}</p>` : ''}</details>`;
   for (const a of d.assignments) if (a.recording && ['delivered', 'rated'].includes(a.status)) wirePlayer(a, tasks);

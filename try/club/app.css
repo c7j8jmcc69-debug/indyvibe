@@ -134,3 +134,4 @@ main > .row { margin-bottom: 16px; }
 .filters button[aria-pressed="true"] { background: var(--lime); color: #16130F; border-color: var(--lime); } .filters .n { font-weight: 500; opacity: .75; }
 .goal-eg { margin: 6px 0 8px; color: var(--ink); } #a-goal-h p:first-child { margin: 0; } #a-goal-check .note { margin-top: 12px; } #a-goal-check .note > p { margin: 0 0 8px; } .goal-try { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .example { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; margin: 10px 0; font-size: .875rem; } .example p { margin: 0 0 4px; } .more-examples { margin: 0 0 12px; }
+.goal-h p:first-child { margin: 0; } .more-options { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 10px 0; } .more-options[open] > summary { margin-bottom: 12px; } fieldset.tasks { border: 0; padding: 0; min-width: 0; } .main-task { margin: 6px 0; }
