@@ -41,7 +41,7 @@
     if (!db.mine.some(function (a) { return a.status !== 'claimed' && a.status !== 'released'; })) return { status: 'locked' };
     return { status: 'waiting', with: 'open', due: null };
   };
-  var appOut = function (a) { return Object.assign({ icon: null, tagline: null, goal: null, resting: false, tests_done: db.requests.filter(function (r) { return r.app_id === a.id; }).reduce(function (t, r) { return t + r.assignments.length; }, 0), first_test: firstTest(a) }, a); };
+  var appOut = function (a) { return Object.assign({ icon: null, tagline: null, goal: null, resting: false, tests_done: db.requests.filter(function (r) { return r.app_id === a.id; }).reduce(function (t, r) { return t + r.assignments.length; }, 0), tests_coming: db.requests.filter(function (r) { return r.app_id === a.id && r.status === 'open' && !r.first_test; }).reduce(function (t, r) { return t + Math.max(0, r.slots - r.assignments.length); }, 0), first_test: firstTest(a) }, a); };
   // A test is named after the builder's own main task, as in the club's src/club.js.
   var objective = function (s) { var own = s.tasks.filter(function (x) { return !/^\s*(before you tap or click anything|when did you last)\b/i.test(x.goal); });
     return (own.filter(function (x) { return x.ask_ease; })[0] || own[0] || s.tasks[0] || {}).goal || ''; };
@@ -114,7 +114,7 @@
     ['POST', /^\/api\/apps\/check-task$/, function (m, b) { var g = String(b.goal || '').trim();
       return g.split(/\s+/).length > 3 && !/^(see|understand|look at|look around|try|explore|check it|test|use|play around)\b/i.test(g) ? { ok: true }
         : { ok: false, why: 'vague', problem: 'A tester wouldn\'t know what to do, or when they\'ve finished.', suggestion: 'Find out what ' + (String(b.name || '').trim() || 'this app') + ' does and who it\'s for, then do the first thing you\'d use it for.' }; }],
-    ['PUT', /^\/api\/apps\/([\w-]+)$/, function (m, b) { var a = findApp(m[1]); a.tagline = b.tagline || null; if ('goal' in b) a.goal = b.goal; return { app: appOut(a) }; }],
+    ['PUT', /^\/api\/apps\/([\w-]+)$/, function (m, b) { var a = findApp(m[1]); ['name', 'category', 'link'].forEach(function (k) { if (b[k]) a[k] = b[k]; }); a.tagline = b.tagline || null; if ('goal' in b) a.goal = b.goal; return { app: appOut(a) }; }],
     ['POST', /^\/api\/apps\/([\w-]+)\/(pause|resume)$/, function (m) { findApp(m[1]).resting = m[2] === 'pause'; return { ok: true }; }],
     ['PUT', /^\/api\/apps\/([\w-]+)\/icon$/, function () { return { ok: true }; }],
     ['DELETE', /^\/api\/apps\/([\w-]+)$/, function (m) { db.apps = db.apps.filter(function (a) { return a.id !== m[1]; }); return { released: 0 }; }],

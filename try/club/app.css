@@ -1,16 +1,16 @@
 :root {
   color-scheme: light dark; /* menu arrows, tick boxes and scroll bars follow dark mode too */
-  --ink: #16130F; --ink-2: #2E2A22; --muted: #5E564B; --line: #E2D8C6; --paper: #FBF4E8; --card: #FFFFFF;
+  --ink: #16130F; --ink-2: #2E2A22; --muted: #5E564B; --line: #E2D8C6; --box-line: #D3C8B3; --paper: #FBF4E8; --card: #FFFFFF;
   --lime: #D4F75A; --orange: #FF8A5B; --ok: #1E7A3C; --warn: #9A5B00; --bad: #B3261E; --focus: #2F6FED;
   --r: 14px; --font: 'Inter', system-ui, -apple-system, sans-serif; --display: 'Bricolage Grotesque', 'Inter', system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --ink: #F4EEE3; --ink-2: #E3DACB; --muted: #B9AF9F; --line: #3A342B; --paper: #16130F; --card: #221E18;
+  :root { --ink: #F4EEE3; --ink-2: #E3DACB; --muted: #B9AF9F; --line: #3A342B; --box-line: #4A4338; --paper: #16130F; --card: #221E18;
     --ok: #7BD88F; --warn: #F2B35B; --bad: #FF8A80; --focus: #8AB4FF; }
 }
 /* Phones in dark mode: the design system's softer "Ink, small screens". Small text in a tight space is hard on the eyes at full contrast. */
 @media (prefers-color-scheme: dark) and (max-width: 640px) {
-  :root { --ink: #E8E0D3; --ink-2: #D6CDBE; --muted: #B9AF9F; --line: #4A433A; --control-line: #8F8576; --paper: #1D1A16; --card: #292520; --lime: #C2E055; }
+  :root { --ink: #E8E0D3; --ink-2: #D6CDBE; --muted: #B9AF9F; --line: #4A433A; --box-line: #575045; --control-line: #8F8576; --paper: #1D1A16; --card: #292520; --lime: #C2E055; }
 }
 * { box-sizing: border-box; }
 html { font-size: 100%; }
@@ -134,21 +134,26 @@ main > .row { margin-bottom: 16px; }
 .filters button[aria-pressed="true"] { background: var(--lime); color: #16130F; border-color: var(--lime); } .filters .n { font-weight: 500; opacity: .75; }
 .goal-eg { margin: 6px 0 8px; color: var(--ink); } #a-goal-h p:first-child { margin: 0; } #a-goal-check .note { margin-top: 12px; } #a-goal-check .note > p { margin: 0 0 8px; } .goal-try { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .example { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; margin: 10px 0; font-size: .875rem; } .example p { margin: 0 0 4px; } .more-examples { margin: 0 0 12px; }
-.goal-h p:first-child { margin: 0; } .more-options { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 10px 0; } .more-options[open] > summary { margin-bottom: 12px; } fieldset.tasks { border: 0; padding: 0; min-width: 0; } .main-task { margin: 6px 0; }
+.goal-h p:first-child { margin: 0; } .plan { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; } .plan ol { margin: 0 0 .8em; padding-left: 1.4em; } .plan li { margin: 0 0 6px; } .settings-h { border-top: 1px solid var(--line); padding-top: 20px; } fieldset.tasks { border: 0; padding: 0; min-width: 0; } .main-task { margin: 6px 0; }
 /* Owner's queue and Your apps: every record is a card of its own with a shaded title bar, so it's clear where one ends and the next starts. */
 .owner-sec { margin: 32px 0; } .records { list-style: none; padding: 0; margin: 0; display: grid; gap: 24px; }
-.record { background: var(--card); border: 1px solid var(--control-line, #B9AD98); border-radius: var(--r); padding: 0 20px 20px; min-width: 0; overflow-wrap: anywhere; }
+.record { background: var(--card); border: 1px solid var(--box-line); border-radius: var(--r); padding: 0 20px 20px; min-width: 0; overflow-wrap: anywhere; }
 .record > :first-child { margin: 0 -20px 4px; padding: 14px 20px; background: color-mix(in srgb, var(--line) 50%, var(--card)); border-bottom: 1px solid var(--line); border-radius: calc(var(--r) - 1px) calc(var(--r) - 1px) 0 0; }
 .record > :first-child strong { font-size: 1.1rem; }
 .tight { margin: 4px 0 0; padding-left: 20px; } .tight li + li { margin-top: 4px; }
 /* Your apps: what belongs to the app sits in the title bar, its tests in the body */
 .app-head { display: flex; gap: 12px 20px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; } .app-head > .with-icon { flex: 1 1 280px; } .app-acts { display: flex; gap: 8px; flex-wrap: wrap; }
-button.compact { padding: 6px 14px; min-height: 36px; font-size: .875rem; border-width: 1.5px; }
-.edit-app { margin: 0 -20px; padding: 16px 20px 20px; border-bottom: 1px solid var(--line); } .ask-more { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
-.record.bare { padding-bottom: 0; } .record.bare > :first-child { margin-bottom: 0; border-bottom: 0; border-radius: calc(var(--r) - 1px); } .record.bare .edit-app { border-top: 1px solid var(--line); border-bottom: 0; }
+button.compact, .btn.compact { padding: 6px 14px; min-height: 36px; font-size: .875rem; border-width: 1.5px; }
+.ask-more { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.record.bare { padding-bottom: 0; } .record.bare > :first-child { margin-bottom: 0; border-bottom: 0; border-radius: calc(var(--r) - 1px); }
 .test-row > span:first-child { flex: 1 1 260px; min-width: 0; }
 .test-name { overflow-wrap: anywhere; }
 strong.test-name { font-size: 1rem; }
 p.test-name { font-weight: 700; }
 .test-row + .test-row { padding-top: 14px; border-top: 1px solid var(--line); }
 .test-row .chip { vertical-align: 1px; }
+input:disabled, textarea:disabled { background: var(--line); color: var(--muted); border-color: transparent; cursor: not-allowed; opacity: 1; -webkit-text-fill-color: var(--muted); }
+.test-acts { justify-content: flex-end; } @media (max-width: 560px) { .test-acts { justify-content: flex-start; } }
+.card.five { border-color: var(--box-line); }
+#more { margin-top: 0; } #back-test { padding-left: 0; }
+.grid.settings { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }

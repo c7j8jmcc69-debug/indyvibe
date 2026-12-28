@@ -31,10 +31,14 @@ const FIVE = 5; // tests we recommend per app (src/first-test.js has the same nu
 const byDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 // How far an app is towards five tests, and why five. Sources: see fiveSection in src/free.js.
 const fiveMeter = (n) => `<div class="meter" role="img" aria-label="${Math.min(n, FIVE)} of ${FIVE} tests done"><i style="width:${(Math.min(n, FIVE) / FIVE) * 100}%"></i></div>`;
-const fiveCard = (n, button = true) => (n >= FIVE ? `<section class="card"><img class="mascot" src="duo-party.webp" width="400" height="302" alt="" style="width:170px"><h2>You have ${n} tests</h2><p>That's enough to see the pattern. Fix what several people hit first, then test the new version.</p></section>` : `<section class="card stack"><h2>${n} of ${FIVE} recommended tests</h2>${fiveMeter(n)}
+// How many more to ask for, after the ones already asked for.
+const stillNeeds = (a) => FIVE - a.tests_done - (a.tests_coming || 0);
+// Always names its app: with several apps, "1 of 5" alone reads as the one below it. Outlined like the apps, so it holds its own above them.
+const fiveCard = (n, app, button = true) => (n >= FIVE ? `<section class="card"><img class="mascot" src="duo-party.webp" width="400" height="302" alt="" style="width:170px"><h2>${app ? `${esc(app.name)} has had ${n} tests` : `You have ${n} tests`}</h2><p>That's enough to see the pattern. Fix what several people hit first, then test the new version.</p></section>` : `<section class="card stack five"><h2>${app ? `${esc(app.name)} has had ${n} of ${FIVE} recommended tests` : `${n} of ${FIVE} recommended tests`}</h2>${fiveMeter(n)}
   <p><strong>One person shows you their problems. Five show you the pattern.</strong> You'll know what to fix first, what can wait, and how five people react to your price.</p>
   <p class="small muted">Why five? Usability researcher Jakob Nielsen found that <a href="https://www.nngroup.com/articles/why-you-only-need-to-test-with-5-users/" target="_blank" rel="noopener">five testers find about 85% of the problems</a>, on average. Google Ventures' <a href="https://www.gv.com/sprint/" target="_blank" rel="noopener">Design Sprint</a> tests with five people too.</p>
-  ${button ? `<a class="btn lime" href="#/more">Get ${FIVE - n} more</a>` : ''}</section>`);
+  ${app?.tests_coming ? `<p>${stillNeeds(app) > 0 ? `You've already asked for ${app.tests_coming} more.` : 'You\'ve already asked for enough testers to reach five.'}</p>` : ''}
+  ${button && (!app || stillNeeds(app) > 0) ? `<a class="btn lime" href="#/more${app ? `?app=${app.id}` : ''}">Get ${app ? stillNeeds(app) : FIVE - n} more</a>` : ''}</section>`);
 // The app's own icon, or a coloured tile with its first letter. Decorative: the name is always beside it.
 const appIcon = (a) => (a.icon ? `<img class="app-icon" src="${esc(a.icon)}" alt="" width="56" height="56">`
   : `<span class="app-icon tile t${[...String(a.name)].reduce((n, c) => n + c.codePointAt(0), 0) % 3}" aria-hidden="true">${esc([...String(a.name).trim()][0]?.toUpperCase() || '?')}</span>`);
@@ -108,7 +112,7 @@ async function refreshMe() {
 
 // ---------- router ----------
 const routes = [
-  [/^#\/signin$/, viewSignIn, false], [/^#\/join$/, viewJoin, false], [/^#\/testers$/, viewTesters, false], [/^#\/panel$/, viewPanel], [/^#\/more$/, viewMore], [/^#\/build$/, viewBuild], [/^#\/new$/, viewNewTest], [/^#\/request\/([\w-]+)$/, viewResults],
+  [/^#\/signin$/, viewSignIn, false], [/^#\/join$/, viewJoin, false], [/^#\/testers$/, viewTesters, false], [/^#\/panel$/, viewPanel], [/^#\/more$/, viewMore], [/^#\/build$/, viewBuild], [/^#\/new$/, viewNewTest], [/^#\/edit$/, viewEditApp], [/^#\/request\/([\w-]+)$/, viewResults],
   [/^#\/test$/, viewQueue], [/^#\/do\/([\w-]+)$/, viewDoTest], [/^#\/credits$/, viewCredits], [/^#\/owner$/, viewOwner],
   [/^#\/account$/, viewAccount], [/^#\/practice$/, viewPractice], [/^#\/free$/, viewFreeList], [/^#\/free\/([\w-]+)$/, viewFree],
 ];
@@ -151,7 +155,7 @@ async function route() {
     const m = re.exec(hash);
     if (!m) continue;
     $$('[data-nav]').forEach((a) => a.toggleAttribute('aria-current', false));
-    const nav = hash.split('/')[1]; const navEl = $(`[data-nav="${{ new: 'build', request: 'build', more: 'build', do: 'test', free: 'owner', practice: 'owner', panel: 'owner' }[nav] || nav}"]`);
+    const nav = hash.split('/')[1]; const navEl = $(`[data-nav="${{ new: 'build', edit: 'build', request: 'build', more: 'build', do: 'test', free: 'owner', practice: 'owner', panel: 'owner' }[nav] || nav}"]`);
     if (navEl) navEl.setAttribute('aria-current', 'page');
     main.innerHTML = '<p class="muted">Loading…</p>';
     try { await view(m, params); autoGrow(main); if ($('#pv-start')) $('#pv-start').onclick = () => preview.set(DEVICE_SETS[0][0], '#/test'); } catch (e) {
@@ -356,15 +360,15 @@ async function viewPanel() {
 }
 
 // How to get from one test to five.
-async function viewMore() {
+async function viewMore(_m, params) {
   await refreshMe();
-  const { apps } = await api('/api/apps'); const app = apps.find((a) => a.status === 'approved') || apps[0];
-  const n = app?.tests_done || 0; const coming = ['waiting', 'locked'].includes(app?.first_test?.status); const left = Math.max(1, FIVE - n - (coming ? 1 : 0));
+  const { apps } = await api('/api/apps'); const app = apps.find((a) => a.id === params.get('app')) || apps.find((a) => a.status === 'approved') || apps[0];
+  const n = app?.tests_done || 0; const coming = ['waiting', 'locked'].includes(app?.first_test?.status); const left = Math.max(0, (app ? stillNeeds(app) : FIVE) - (coming ? 1 : 0));
   main.innerHTML = `<p><a href="#/build">← Your apps and tests</a></p><h1>Get to five tests</h1>
-  ${fiveCard(n, false)}
+  ${fiveCard(n, app, false)}
   ${coming ? `<p class="note ok" style="margin-top:16px">${app.first_test.status === 'locked' ? '<strong>Your first is free once you\'ve tested an app.</strong>' : '<strong>Your first is on its way.</strong>'} Here's how to get the other four.</p>` : ''}
-  <section class="card stack"><h2>How to get ${left === 1 ? 'one more' : `the next ${left}`}</h2><ol>
-    <li><strong>Test ${left === 1 ? 'an app' : `${left} apps`}.</strong> About 15 minutes each. Every test rated 3 stars or more earns 1 credit. Indy Vibe's own apps earn up to 2 credits a month.</li>
+  <section class="card stack"><h2>How to get ${!left ? 'more tests' : left === 1 ? 'one more' : `the next ${left}`}</h2><ol>
+    <li><strong>Test ${left <= 1 ? 'an app' : `${left} apps`}.</strong> About 15 minutes each. Every test rated 3 stars or more earns 1 credit. Indy Vibe's own apps earn up to 2 credits a month.</li>
     <li><strong>Spend the credits on your own app.</strong> 1 credit is 1 test from another member.${isFree() ? ' This part needs full membership.' : ''}</li></ol>
     <p>You have <strong>${state.balance} credit${state.balance === 1 ? '' : 's'}</strong>.</p>
     <div class="row"><a class="btn lime" href="#/test">Test an app</a>${isFree() ? '' : app ? `<a class="btn secondary" href="#/new?app=${app.id}">Ask for tests</a>` : ''}</div></section>
@@ -377,6 +381,9 @@ async function viewMore() {
 // ---------- build: apps and tests ----------
 const PLATFORMS = [['web_desktop', 'Website on a laptop'], ['web_mobile', 'Website on a phone'], ['ios', 'iPhone app'], ['android', 'Android app'], ['proto_web_mobile', 'Prototype on a phone'], ['proto_web_desktop', 'Prototype on a laptop']];
 const PROTO_HINT = 'The link that plays your prototype, from Figma, ProtoPie, Marvel, Adobe XD, Axure, UXPin or Penpot. Set it so anyone with the link can view it, with no sign-in or password.';
+const LINK_HINTS = { proto_web_mobile: PROTO_HINT, proto_web_desktop: PROTO_HINT, web_desktop: 'The address of your web app.', web_mobile: 'The address of your web app.',
+  ios: 'Your TestFlight public link, or your App Store link if the app is live. If it costs money to download, use TestFlight: testers never pay.',
+  android: 'Your Google Play testing link (play.google.com/apps/testing/… or /apps/internaltest/…), or your Google Play store link if the app is live. If it costs money to download, use a testing link: testers never pay. Testers record with their phone\'s own recorder until our Android app exists.' };
 const SHOW_APP_REVIEW = false; // the App Review sign-in form on the owner page: turn on when the iPhone app goes to Apple
 const CATEGORIES = ['Productivity', 'Finance', 'Health & Fitness', 'Lifestyle', 'Education', 'Games', 'Utilities', 'Social', 'Developer tools', 'Other'];
 // Our own apps take any number of testers (999 slots; members choose up to 5), so "of 999" would mean nothing.
@@ -405,26 +412,28 @@ async function viewBuild() {
   const testsOf = (id) => requests.filter((r) => r.app.id === id && (r.status !== 'cancelled' || r.filled));
   const removed = requests.filter((r) => r.filled && !apps.some((a) => a.id === r.app.id)); // recordings outlive a removed app
   const waiting = (a) => testsOf(a.id).reduce((t, r) => t + r.to_watch, 0);
-  const testRow = (r, app, name) => `<div class="row spread test-row"><span class="small"><strong class="test-name">${name ? `${esc(name)}: ` : ''}${esc(testName(r))}</strong> ${chip(testStatus(r, app))}<br>${testerCount(r)} · ${r.task_count} task${r.task_count === 1 ? '' : 's'}${r.delivered ? `<br>${r.delivered} recording${r.delivered === 1 ? '' : 's'} ready${r.to_watch ? ` · <strong>${r.to_watch} not rated yet</strong>` : ''}` : ''}</span>
-    <a class="btn ${r.to_watch ? 'lime' : 'secondary'}" href="#/request/${r.id}" aria-label="${r.to_watch ? 'Watch and rate' : r.delivered ? 'Watch again' : 'See progress'}: ${esc(r.app.name)}, ${esc(testName(r))}">${r.to_watch ? 'Watch and rate' : r.delivered ? 'Watch again' : 'See progress'}</a></div>`;
+  const shown = [...apps].sort((x, y) => (waiting(y) > 0) - (waiting(x) > 0)); // apps with something to watch come first
+  const testRow = (r, app, name, resume = '') => `<div class="row spread test-row"><span class="small"><strong class="test-name">${name ? `${esc(name)}: ` : ''}${esc(testName(r))}</strong> ${chip(testStatus(r, app))}<br>${testerCount(r)} · ${r.task_count} task${r.task_count === 1 ? '' : 's'}${r.delivered ? `<br>${r.delivered} recording${r.delivered === 1 ? '' : 's'} ready${r.to_watch ? ` · <strong>${r.to_watch} not rated yet</strong>` : ''}` : ''}</span>
+    <span class="row test-acts">${resume}<a class="btn ${r.to_watch ? 'lime' : 'secondary'}" href="#/request/${r.id}" aria-label="${r.to_watch ? 'Watch and rate' : r.delivered ? 'Watch again' : 'See progress'}: ${esc(r.app.name)}, ${esc(testName(r))}">${r.to_watch ? 'Watch and rate' : r.delivered ? 'Watch again' : 'See progress'}</a></span></div>`;
   // The title bar holds what belongs to the app: its details, pausing and removing. The body holds its tests, and asking for more.
   // The app's own task only starts off its first test. A test keeps its own copy, so once one is sent, changing it here would do nothing.
   const appRow = (a) => { const tests = testsOf(a.id); const dead = a.status === 'rejected'; const canAsk = !dead && !a.resting && !free; const id = `l-${a.id}`;
     const act = (label, attrs, cls = 'secondary') => `<button type="button" class="${cls} compact" ${attrs} data-name="${esc(a.name)}" aria-label="${label}: ${esc(a.name)}">${label}</button>`;
-    const body = `${tests.map((r) => testRow(r, a)).join('')}
+    // Pausing covers the whole app. With one unfinished test, Resume sits beside that test (owner, 28 Dec 2026); with several, one button says it restarts them all.
+    const held = a.resting ? tests.filter((r) => !fullStatus(r) && ['open', 'pending_review'].includes(r.status)) : [];
+    const resume = (label) => `<button type="button" class="lime" data-pause="resume" data-app="${a.id}" data-name="${esc(a.name)}" aria-label="${label}: ${esc(a.name)}">${label}</button>`;
+    const body = `${tests.map((r) => testRow(r, a, '', held.length === 1 && r === held[0] ? resume('Resume testing') : '')).join('')}
       ${!tests.length && canAsk ? `<div class="row spread test-row"><span class="small">${a.status === 'pending' && !a.goal ? 'Add test tasks, so we can check your app' : 'No tests yet'}</span><a class="btn" href="#/new?app=${a.id}" aria-label="Ask for a test of ${esc(a.name)}">Ask for a test</a></div>` : ''}
       ${tests.length && canAsk && a.status === 'pending' ? `<div class="row ask-more"><button type="button" class="secondary" disabled aria-describedby="${id}-wait">+ Ask for another test</button><span class="small muted" id="${id}-wait">You can ask once we've finished checking your app.</span></div>`
     : tests.length && canAsk ? `<div class="row ask-more"><a class="btn secondary" href="#/new?app=${a.id}" aria-label="Ask for another test of ${esc(a.name)}">+ Ask for another test</a>${state.me.is_owner ? '' : '<span class="small muted">Uses 1 credit for each tester</span>'}</div>` : ''}
-      ${a.resting ? `<div class="row spread test-row"><span class="small muted">New testers can't see it. Your tasks, description, logo and tests are all kept.</span><button type="button" class="lime" data-pause="resume" data-app="${a.id}" data-name="${esc(a.name)}" aria-label="Resume testing of ${esc(a.name)}">Resume testing</button></div>` : ''}`.trim();
+      ${a.resting ? `<div class="row spread test-row"><span class="small muted">New testers can't see this app. Everything is kept.</span>${held.length === 1 ? '' : resume(held.length > 1 ? held.length === 2 ? 'Resume both tests' : `Resume all ${held.length} tests` : 'Resume testing')}</div>` : ''}`.trim();
     return `<li class="app-row record${body ? '' : ' bare'}"><div class="app-head"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> ${a.resting ? '<span class="chip warn">Testing paused</span>' : a.status === 'approved' ? '' : chip(a.status)}${tagline(a)}<br><span class="small muted">${esc(a.platform_label)} · ${esc(a.category)}${a.reject_reason ? ` · ${esc(a.reject_reason)}` : ''}</span></div></div>
-      <div class="app-acts">${dead ? '' : act('Edit details', `data-edit="${id}-edit" aria-expanded="false"`)}${dead || a.resting ? act('Remove app', `data-rmapp="${a.id}"`, 'danger') : act('Pause testing', `data-pause="pause" data-app="${a.id}"`)}</div></div>
-      ${dead ? '' : `<form class="stack edit-app" id="${id}-edit" data-look="${a.id}" hidden><p class="small muted">Testers see these when they choose an app to test. They're the same for all your tests of ${esc(a.name)}.</p>${lookFields(id, a)}${a.status === 'pending' && !tests.length ? `<div class="field"><label for="${id}-goal">Give testers one thing to do</label><textarea id="${id}-goal" maxlength="400">${esc(a.goal || '')}</textarea><p class="hint">${free ? 'This is the main task in your free test.' : 'We\'ll put this in your first test when you ask for it.'} You can change it until we approve the app.</p></div>` : ''}
-        <div class="row"><button type="submit">Save changes</button><button type="button" class="link" data-close="${id}-edit">Cancel</button></div></form>`}
+      <div class="app-acts">${dead ? '' : `<a class="btn secondary compact" href="#/edit?app=${a.id}" aria-label="Edit details: ${esc(a.name)}">Edit details</a>`}${dead || a.resting ? act('Remove app', `data-rmapp="${a.id}"`, 'danger') : act('Pause testing', `data-pause="pause" data-app="${a.id}"`)}</div></div>
       ${body}</li>`; };
   main.innerHTML = `
   <div class="row spread"><h1>Your apps</h1><div class="row"><button class="secondary" id="add-app" ${free && live ? 'hidden' : ''}>Add ${free ? 'your' : 'an'} app</button>${toWatch ? `<a class="btn lime" href="#/request/${requests.find((r) => r.to_watch).id}">${toWatch} new test${toWatch > 1 ? 's' : ''} to watch</a>` : ''}</div></div>
   ${apps.map(firstTest).join('')}
-  ${apps.filter((a) => a.tests_done > 0 && a.tests_done < FIVE).slice(0, 1).map((a) => fiveCard(a.tests_done)).join('')}
+  ${/* one app at a time: the closest to five, leaving out any that have asked for enough already (owner, 28 Dec 2026) */ shown.filter((a) => a.status === 'approved' && !a.resting && a.tests_done > 0 && stillNeeds(a) > 0).sort((x, y) => stillNeeds(x) - stillNeeds(y)).slice(0, 1).map((a) => fiveCard(a.tests_done, a)).join('')}
   ${free && !live ? '<p class="note ok">' + (used ? '<strong>You\'ve had your free test.</strong> You can still add an app, but more tests of it need full membership.' : '<strong>First, add your app.</strong> Then test someone else\'s, and yours gets its free test.') + '</p><p class="row"><a class="btn secondary" href="#/test">Skip: I\'m just here to test</a> <span class="small muted">You can add an app later.</span></p>' : ''}
   <section class="card" id="add-card" aria-labelledby="add-h" hidden>
     <h2 id="add-h">Add ${free ? 'your' : 'an'} app</h2>
@@ -449,16 +458,13 @@ async function viewBuild() {
   </section>
   ${apps.length || removed.length || !free ? `<section id="app-list" aria-label="Your apps">
     <h2 id="list-h" hidden>Apps you've added</h2>
-    ${apps.length ? `<ul class="records">${[...apps].sort((x, y) => (waiting(y) > 0) - (waiting(x) > 0)).map(appRow).join('')}</ul>` : free ? '' : '<div class="card"><p class="empty">No apps yet. Add one, then ask for a test.</p></div>'}
+    ${apps.length ? `<ul class="records">${shown.map(appRow).join('')}</ul>` : free ? '' : '<div class="card"><p class="empty">No apps yet. Add one, then ask for a test.</p></div>'}
     ${removed.length ? `<div class="card removed"><details class="look"><summary class="small">Tests of apps you've removed (${removed.length})</summary>${removed.map((r) => testRow(r, { status: 'paused' }, r.app.name)).join('')}</details></div>` : ''}
   </section>` : ''}`;
-  const hints = { proto_web_mobile: PROTO_HINT, proto_web_desktop: PROTO_HINT, web_desktop: 'The address of your web app.', web_mobile: 'The address of your web app.',
-    ios: 'Your TestFlight public link, or your App Store link if the app is live. If it costs money to download, use TestFlight: testers never pay.',
-    android: 'Your Google Play testing link (play.google.com/apps/testing/… or /apps/internaltest/…), or your Google Play store link if the app is live. If it costs money to download, use a testing link: testers never pay. Testers record with their phone\'s own recorder until our Android app exists.' };
   const example = () => { const c = $('#a-cat').value; $('#a-eg-for').textContent = GOAL_EXAMPLES[c] ? `For example, in ${c}:` : 'For example:'; $('#a-eg').textContent = `"${GOAL_EXAMPLES[c] || GOAL_EXAMPLE}"`; };
   $('#a-cat').onchange = example; example();
   $('#a-link').onblur = () => { $('#a-link').value = withHttps($('#a-link').value); };
-  $('#a-platform').onchange = (e) => { $('#a-link-hint').textContent = hints[e.target.value]; };
+  $('#a-platform').onchange = (e) => { $('#a-link-hint').textContent = LINK_HINTS[e.target.value]; };
   // The form has a card of its own, so it never runs into the list. While it's open the list gets a heading, or goes if it's empty.
   const adding = (on) => { $('#add-card').hidden = !on; $('#add-app').hidden = on; const list = $('#app-list'); if (list) { $('#list-h').hidden = !on; list.hidden = on && !apps.length && !removed.length; } };
   if (free && !live) adding(true);
@@ -468,19 +474,6 @@ async function viewBuild() {
     const name = $('#a-name').value.trim() || 'your app'; const kind = $('#a-platform'); previewTest({ name, about: `${kind.options[kind.selectedIndex].text} · about 15 minutes`, link: withHttps($('#a-link').value), script: freeScript(name, goal) });
   };
   $('#cancel-app').onclick = () => { adding(false); $('#add-app').focus(); };
-  $$('[data-edit]').forEach((b) => {
-    const f = $(`#${b.dataset.edit}`); const show = (on) => { f.hidden = !on; b.setAttribute('aria-expanded', String(on)); };
-    b.onclick = () => { show(f.hidden); if (!f.hidden) $('input', f).focus(); };
-    $('[data-close]', f).onclick = () => { f.reset(); show(false); b.focus(); };
-  });
-  $$('[data-look]').forEach((f) => f.onsubmit = async (ev) => {
-    ev.preventDefault(); const id = f.dataset.look;
-    try {
-      await api(`/api/apps/${id}`, { method: 'PUT', body: { tagline: $(`#l-${id}-line`).value, ...($(`#l-${id}-goal`) ? { goal: $(`#l-${id}-goal`).value } : {}) } });
-      const file = $(`#l-${id}-logo`).files[0]; if (file) await sendLogo(file, id);
-      toast('Saved.'); route();
-    } catch (e) { toast(e.message); }
-  });
   $$('[data-pause]').forEach((b) => b.onclick = async () => {
     const pause = b.dataset.pause === 'pause';
     if (pause && !confirm(`Pause testing of ${b.dataset.name}? New testers won't see it. Everything you've set up is kept, and anyone already testing it can still send theirs.`)) return;
@@ -525,6 +518,49 @@ async function viewBuild() {
       toast((app.status === 'pending' ? 'Added. Indy Vibe checks it before testers see it.' : 'Added.') + logoError);
       location.hash = `#/new?app=${app.id}`;
     } catch (e) { toast(e.message); } finally { go.disabled = false; go.textContent = 'Add app'; }
+  };
+}
+
+// An app's own details, on a page like "Ask for a test" (owner, 28 Dec 2026). What can't change is shown greyed out, with why.
+async function viewEditApp(_m, params) {
+  const [{ apps }, { requests }] = await Promise.all([api('/api/apps'), api('/api/requests')]);
+  const a = apps.find((x) => x.id === params.get('app')); const free = isFree();
+  if (!a || a.status === 'rejected') { location.hash = '#/build'; return; }
+  const tests = requests.some((r) => r.app.id === a.id && (r.status !== 'cancelled' || r.filled)); // a sent test keeps its own copy of the task
+  const task = tests ? '' : a.status === 'pending' ? `<div class="field"><label for="e-goal">Give testers one thing to do</label><textarea id="e-goal" maxlength="400" aria-describedby="e-goal-h">${esc(a.goal || '')}</textarea><p class="hint" id="e-goal-h">${free ? 'This is the main task in your free test.' : 'We\'ll put this in your first test when you ask for it.'} You can change it until we approve the app.</p></div>`
+    : a.goal ? `<div class="field"><label for="e-task">Give testers one thing to do</label><textarea id="e-task" disabled aria-describedby="e-task-h">${esc(a.goal)}</textarea><p class="hint" id="e-task-h">${free ? 'This can\'t change now we\'ve approved your app.' : 'This can\'t change here now we\'ve approved your app. You can edit it when you ask for a test.'}</p></div>` : '';
+  main.innerHTML = `
+  <p><a href="#/build">← Your apps</a></p>
+  <h1>Edit ${esc(a.name)}</h1>
+  <form id="edit-form" class="card stack" novalidate>
+    <p class="small muted">These are the same for all your tests of ${esc(a.name)}.</p>
+    <div class="grid two">
+      <div class="field"><label for="e-name">App name</label><input id="e-name" maxlength="80" value="${esc(a.name)}"></div>
+      <div class="field"><label for="e-kind">What is it?</label><input id="e-kind" value="${esc(a.platform_label)}" disabled aria-describedby="e-kind-h"><p class="hint" id="e-kind-h">This can't change. If it's now on another device, add it as a new app.</p></div>
+      <div class="field"><label for="e-cat">Category</label><select id="e-cat">${[...new Set([...CATEGORIES, a.category])].map((c) => `<option ${c === a.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><p class="hint">Your apps are never tested by people who build in the same category.</p></div>
+      <div class="field"><label for="e-link">Link</label><input id="e-link" type="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="500" value="${esc(a.link)}" aria-describedby="e-link-h"><p class="hint" id="e-link-h">${LINK_HINTS[a.platform] || ''}</p><div aria-live="polite" id="e-recheck"></div></div>
+    </div>
+    ${lookFields('e', a)}
+    ${task}
+    <div class="row"><button type="submit">Save changes</button><a href="#/build" class="link">Cancel</a></div>
+  </form>`;
+  const link = $('#e-link');
+  // A new link is a new thing to check, so say what that costs them before they save.
+  const recheck = () => { const on = a.status === 'approved' && !state.me.is_owner && withHttps(link.value) !== a.link; const box = $('#e-recheck');
+    if (on !== !!box.innerHTML) box.innerHTML = on ? '<p class="note small"><strong>A new link needs a new safety check.</strong> Testers can\'t open your app until it passes. Most pass within a few minutes, or up to one working day if a person needs to look.</p>' : ''; };
+  link.oninput = recheck; link.onblur = () => { link.value = withHttps(link.value); recheck(); };
+  $('#edit-form').onsubmit = async (ev) => {
+    ev.preventDefault(); const go = $('#edit-form [type=submit]'); if (go.disabled) return;
+    const now = { name: $('#e-name').value.trim(), category: $('#e-cat').value, link: withHttps(link.value) };
+    if (!now.name) { toast('Give your app a name.'); $('#e-name').focus(); return; }
+    if (now.link !== a.link && !/^https:\/\/\S+/.test(now.link)) { toast('Add a link that starts with https://.'); link.focus(); return; }
+    const changed = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== a[k]));
+    go.disabled = true;
+    try {
+      const { app } = await api(`/api/apps/${a.id}`, { method: 'PUT', body: { ...changed, tagline: $('#e-line').value, ...($('#e-goal') ? { goal: $('#e-goal').value } : {}) } });
+      const file = $('#e-logo').files[0]; if (file) await sendLogo(file, a.id);
+      toast(app.status === 'pending' && a.status === 'approved' ? 'Saved. We\'re checking your new link before testers see it.' : 'Saved.'); location.hash = '#/build';
+    } catch (e) { toast(e.message); go.disabled = false; }
   };
 }
 
@@ -638,49 +674,61 @@ async function viewNewTest(_m, params) {
   const again = from?.script?.tasks?.length ? reuseTest(from) : null; const kinds = again ? { again, ...TEMPLATES } : TEMPLATES;
   const start = (key, goal) => { const x = structuredClone(kinds[key]); x.tasks[x.goalAt].main = true; if (goal && (key === 'again' || !x.tasks[x.goalAt].goal)) x.tasks[x.goalAt].goal = goal; return x; };
   let key = again ? 'again' : 'main'; let mine = again ? '' : app.goal || ''; // the task they gave with the app, or have typed here
-  let s = start(key, mine); let price = again?.price || ''; let more = false;
+  let s = start(key, mine); let price = again?.price || '';
+  // Most tests only need the first page. Everything else is on a second one, which the browser's Back button leaves too (owner, 28 Dec 2026).
+  let custom = false; let redraw = () => {}; let form = null; let focusNext = '';
   const render = () => {
     const most = state.me.is_owner ? 5 : Math.min(5, Math.max(0, state.balance || 0)); // only as many testers as they can pay for
     const cost = Math.max(1, Math.min(most, Number($('#slots')?.value || 1))); const minutes = Number($('#minutes')?.value || again?.minutes || 15);
     const at = s.tasks.findIndex((t) => t.main);
     main.innerHTML = `
-    <p><a href="#/build">← Your apps</a></p>
-    <h1>Ask for a test of ${esc(app.name)}</h1>
-    ${key === 'again' ? `<p class="note ok">Filled in from your test of ${fmtDate(from.created_at)}. Change anything you like: that test and its recordings stay as they are.</p>` : ''}
+    <p>${custom ? '<button type="button" class="link" id="back-test">← Back to your test</button>' : '<a href="#/build">← Your apps</a>'}</p>
+    <h1>${custom ? 'Tasks and questions for' : 'Ask for a test of'} ${esc(app.name)}</h1>
+    ${custom ? '' : `${key === 'again' ? `<p class="note ok">Filled in from your test of ${fmtDate(from.created_at)}. Change anything you like: that test and its recordings stay as they are.</p>` : ''}
     ${app.status === 'pending' ? '<p class="note">Indy Vibe is still checking this app. You can write the test now; testers see it once the app is approved.</p>' : ''}
-    ${most ? '' : '<p class="note"><strong>You need 1 credit to send this.</strong> <a href="#/test">Test someone\'s app</a> to earn one. You can still write and preview a test here, but it isn\'t saved until you send it.</p>'}
-    <div class="grid side">
+    ${most ? '' : '<p class="note"><strong>You need 1 credit to send this.</strong> <a href="#/test">Test someone\'s app</a> to earn one. You can still write and preview a test here, but it isn\'t saved until you send it.</p>'}`}
+    <div class="grid ${custom ? '' : 'side'}">
     <form id="tf" class="card stack" novalidate>
+      <div class="stack" ${custom ? 'hidden' : ''}>
+      <h2>What testers will do</h2>
       <div class="field"><label for="goal${at}">Give testers one thing to do</label>
         <div class="hint goal-h" id="goal-h"><p>Say what they need, with made-up details, and when to stop.</p><p class="goal-eg"><strong>For example:</strong> "${esc(GOAL_EXAMPLES[app.category] || GOAL_EXAMPLE)}"</p></div>
         <details class="small more-examples"><summary>See good and bad examples</summary>${[VAGUE_EXAMPLE, ...EXAMPLES].map(examplePair).join('')}</details>
         <textarea id="goal${at}" data-goal="${at}" maxlength="400" rows="3" aria-describedby="goal-h">${esc(s.tasks[at].goal)}</textarea></div>
       <div class="field"><label for="price">Your price (optional)</label><input id="price" maxlength="40" autocomplete="off" value="${esc(price)}" placeholder="£4.99 a month" aria-describedby="price-h">
         <p class="hint" id="price-h">We ask if they'd pay it, after they've said what they'd expect to pay. Leave it empty if your app is free.</p></div>
-      <div class="field"><label for="slots">How many testers?</label><select id="slots">${[1, 2, 3, 4, 5].slice(0, Math.max(1, most)).map((n) => `<option ${n === cost ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <div class="plan small"><p><strong>The whole test, in order</strong> <span class="muted">${key === 'again' ? 'Copied from your earlier test.' : key === 'blank' ? '' : 'We\'ve filled in the rest. You can leave it as it is.'}</span></p>
+        <ol>${s.tasks.filter((t) => t.main || t.goal.trim()).map((t) => (t.main ? '<li><strong>Your task, from the box above</strong></li>' : `<li>${esc(t.goal)}</li>`)).join('')}</ol>
+        <p><strong>Then we ask:</strong> ${esc(s.final_question)}<span id="asks-price"> We also ask if they'd pay your price.</span></p>
+        <button type="button" class="secondary" id="customise">Edit tasks and questions</button></div>
+      <h2 class="settings-h">Test settings</h2>
+      <div class="grid settings">
+        <div class="field"><label for="slots">How many testers?</label><select id="slots">${[1, 2, 3, 4, 5].slice(0, Math.max(1, most)).map((n) => `<option ${n === cost ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <p class="hint" id="cost">${state.me.is_owner ? 'House apps use no credits.' : `Uses ${cost} credit${cost > 1 ? 's' : ''}. You have ${state.balance}.${most && most < 5 ? ' <a href="#/test">Test more apps</a> to earn more.' : ''}`} We recommend five tests in total${app.tests_done ? `; this app has ${app.tests_done} so far` : ''}.</p></div>
-      <details class="more-options" id="more" ${more ? 'open' : ''}><summary><strong>More options</strong> ${key === 'blank' ? '' : `<span class="small muted">${key === 'again' ? 'The rest is copied from your earlier test' : 'The rest of the test is filled in for you'}</span>`}</summary><div class="stack">
+        <div class="field"><label for="minutes">How long should it take?</label><select id="minutes">${[10, 15, 20].map((n) => `<option value="${n}" ${n === minutes ? 'selected' : ''}>${n} minutes</option>`).join('')}</select>
+          <p class="hint">Three tasks fit in about 15 minutes.</p></div>
+      </div>
+      </div>
+      <div id="more" class="stack" ${custom ? '' : 'hidden'}>
         <div class="field"><label for="tpl">Start from</label><select id="tpl">${Object.entries(kinds).map(([k, t]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${t.label}</option>`).join('')}</select></div>
         <div class="field"><label for="intro">The situation</label><textarea id="intro" aria-describedby="intro-h">${esc(s.intro)}</textarea><p class="hint" id="intro-h">Say why they're here, in a sentence. Don't explain what the app does: their first look tests that.</p></div>
         <fieldset class="field tasks"><legend><strong>All the tasks, in order</strong></legend>
           ${s.tasks.map((t, i) => `<div class="task"><span class="num" aria-hidden="true">${i + 1}</span>
-            <div>${t.main ? '<p class="main-task"><strong>Your main task</strong>, from the top of this form.</p>' : `<label class="sr" for="goal${i}">Task ${i + 1}</label><textarea id="goal${i}" data-goal="${i}" maxlength="400" rows="2">${esc(t.goal)}</textarea>`}
+            <div>${t.main ? `<p class="main-task"><strong>Your main task:</strong> ${t.goal.trim() ? esc(t.goal) : 'you write this one on the first page.'}</p>` : `<label class="sr" for="goal${i}">Task ${i + 1}</label><textarea id="goal${i}" data-goal="${i}" maxlength="400" rows="2">${esc(t.goal)}</textarea>`}
             <label class="check small"><input type="checkbox" data-ease="${i}" ${t.ask_ease ? 'checked' : ''}> Ask "How easy was that? 1 to 5" after this task</label></div>
             ${t.main ? '' : `<button type="button" class="link" data-del="${i}" aria-label="Remove task ${i + 1}">Remove</button>`}</div>`).join('')}
           <button type="button" class="secondary" id="add-task" ${s.tasks.length >= 6 ? 'disabled' : ''}>Add a task</button>
         </fieldset>
         <div class="field"><label for="final">Last question (they answer out loud)</label><textarea id="final" rows="2" maxlength="300" aria-describedby="final-h">${esc(s.final_question)}</textarea><p class="hint" id="final-h">Ask what they'd do and why, not whether they like it.</p></div>
         <div class="field"><label for="value">Would they pay?</label><textarea id="value" rows="2" maxlength="300" aria-describedby="value-h">${esc(s.value_question || '')}</textarea>
-          <p class="hint" id="value-h">Changing your price above rewrites this question. Testers find problems. They can't tell you how many people will buy.</p></div>
-        <div class="field"><label for="minutes">About how long?</label><select id="minutes">${[10, 15, 20].map((n) => `<option value="${n}" ${n === minutes ? 'selected' : ''}>${n} minutes</option>`).join('')}</select>
-          <p class="hint">Three tasks fit in about 15 minutes.</p></div>
+          <p class="hint" id="value-h">Changing your price on the first page rewrites this question. Testers find problems. They can't tell you how many people will buy.</p></div>
         <div class="field"><label for="bestif">Best if the tester…</label><input id="bestif" maxlength="200" value="${esc(s.best_if || '')}" placeholder="has sent an invoice this month">
           <p class="hint">Testers whose profile matches see your test first. Nobody is hidden from it, and testers fill in their profile only if they want to.</p></div>
-      </div></details>
+      </div>
       <div id="warn" aria-live="polite"></div>
-      <div class="row"><button type="submit" ${most ? '' : 'disabled'}>Ask for ${cost > 1 ? `${cost} tests` : 'a test'}</button><button type="button" class="secondary" id="preview-test">Preview the test</button><a href="#/build" class="link">Cancel</a></div>
+      <div class="row">${custom ? '<button type="button" id="custom-done">Done</button>' : `<button type="submit" ${most ? '' : 'disabled'}>Ask for ${cost > 1 ? `${cost} tests` : 'a test'}</button>`}<button type="button" class="secondary" id="preview-test">Preview the test</button>${custom ? '' : '<a href="#/build" class="link">Cancel</a>'}</div>
     </form>
-    <aside class="card small stack"><h3>Before you send it</h3>
+    <aside class="card small stack" ${custom ? 'hidden' : ''}><h3>Before you send it</h3>
       <p><strong>Try it yourself first</strong>, start to finish, as if you'd never seen the app.</p>
       <p><strong>No real details.</strong> If they need to sign in, put a test login in your task.</p>
       <p><strong>A poor test is replaced.</strong> If you rate one 1 or 2 stars, we find you another tester for free, once.</p>
@@ -690,10 +738,14 @@ async function viewNewTest(_m, params) {
       s.intro = $('#intro').value; s.final_question = $('#final').value; s.value_question = $('#value').value; s.best_if = $('#bestif').value; price = $('#price').value;
       $$('[data-goal]').forEach((t) => { s.tasks[t.dataset.goal].goal = t.value; });
       $$('[data-ease]').forEach((c) => { s.tasks[c.dataset.ease].ask_ease = c.checked; });
+      $('#asks-price').hidden = !s.value_question.trim();
       const w = scriptWarningsLocal(s);
       $('#warn').innerHTML = w.length ? `<div class="note small"><strong>Check before you send:</strong><ul>${w.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
     };
-    const fix = (msg, id) => { toast(msg); const el = $(id); if (el.closest('#more')) $('#more').open = true; el.focus(); };
+    const fix = (msg, id) => { toast(msg); const there = !!$(id).closest('#more'); if (there !== custom) { if (!there) { focusNext = id; history.back(); return; } openCustom(); } $(id).focus(); };
+    const openCustom = () => { sync(); history.pushState({ custom: true }, ''); custom = true; render(); window.scrollTo(0, 0); main.focus({ preventScroll: true }); };
+    redraw = (on) => { sync(); custom = on; render(); if (on) window.scrollTo(0, 0); else { $(focusNext || '#customise').focus(); focusNext = ''; } };
+    form = $('#tf');
     const problem = () => { // the first thing that would stop it being sent, and where to put it right
       const gap = s.tasks.findIndex((t) => /\[.*\]/.test(t.goal));
       return !s.tasks[at].goal.trim() ? ['Give testers one thing to do first.', `#goal${at}`] : !s.intro.trim() ? ['Add the situation: why they\'re here.', '#intro'] : !s.final_question.trim() ? ['Add a last question.', '#final']
@@ -701,7 +753,7 @@ async function viewNewTest(_m, params) {
     };
     $('#price').addEventListener('input', () => { $('#value').value = payQuestion($('#price').value); }); // before the form's own listener reads it
     $('#tf').addEventListener('input', sync); sync();
-    $('#more').ontoggle = () => { more = $('#more').open; };
+    if (custom) { $('#back-test').onclick = () => history.back(); $('#custom-done').onclick = () => history.back(); } else $('#customise').onclick = openCustom;
     $('#tpl').onchange = (e) => { sync(); if (key === 'again' || !kinds[key].tasks[kinds[key].goalAt].goal) mine = s.tasks[at].goal; const keep = s.best_if;
       key = e.target.value; s = start(key, mine); s.best_if = keep; if (key !== 'again' || price !== again.price) s.value_question = payQuestion(price); render(); $('#tpl').focus(); };
     $('#slots').onchange = () => { sync(); render(); $('#slots').focus(); };
@@ -710,7 +762,8 @@ async function viewNewTest(_m, params) {
     $('#preview-test').onclick = () => { sync(); if (!s.tasks[at].goal.trim()) { fix('Give testers one thing to do first.', `#goal${at}`); return; }
       previewTest({ name: app.name, about: `${app.platform_label} · about ${$('#minutes').value} minutes`, link: app.link, script: s }); };
     $('#tf').onsubmit = async (ev) => {
-      ev.preventDefault(); sync(); const wrong = problem(); if (wrong) { fix(...wrong); return; }
+      ev.preventDefault(); if (custom) return; // Enter in a box on the second page mustn't send it
+      sync(); const wrong = problem(); if (wrong) { fix(...wrong); return; }
       try {
         const script = { intro: s.intro, tasks: s.tasks.filter((t) => t.goal.trim()).map(({ goal, ask_ease }) => ({ goal, ask_ease })), final_question: s.final_question, value_question: s.value_question };
         const d = await api('/api/requests', { method: 'POST', body: { app_id: app.id, slots: Number($('#slots').value), minutes: Number($('#minutes').value), best_if: s.best_if, script } });
@@ -719,7 +772,10 @@ async function viewNewTest(_m, params) {
       } catch (e) { toast(e.message); }
     };
   };
+  if (history.state?.custom) history.replaceState(null, ''); // reloaded on the second page: what was typed has gone, so start on the first
   render();
+  const step = (e) => { if (!form.isConnected) { window.removeEventListener('popstate', step); return; } const on = !!e.state?.custom; if (on !== custom) redraw(on); };
+  window.addEventListener('popstate', step);
 }
 
 function easeOf(markers, task) { const m = markers.find((x) => x.task === task && x.ease); return m ? m.ease : null; }
@@ -752,7 +808,7 @@ async function viewResults(m) {
   ${d.assignments.length ? '' : `<div class="card empty">No tester yet. ${app.resting ? 'Testing is paused, so new testers can\'t see it. Resume it from Your apps.' : r.first_test && !r.owner_backs ? 'We can\'t promise when a member will take it, but we\'ll email you when your test is ready.' : 'We\'ll email you when a recording is ready.'} ${app.status === 'pending' ? 'Indy Vibe is still checking your app.' : ''}</div>`}
   ${wait ? '<div id="next-step"></div>' : ''}
   ${[...ready, ...d.assignments.filter((a) => !ready.includes(a))].map((a) => resultCard(a, tasks, r.script, r.owner_backs)).join('')}
-  ${ready.length ? fiveCard(app.tests_done) : ''}
+  ${ready.length ? fiveCard(app.tests_done, app) : ''}
   <section class="card stack"><details><summary><strong>Your test script</strong></summary><p>${esc(r.script.intro)}</p><ol>${tasks.map((t) => `<li>${esc(t.goal)}</li>`).join('')}</ol>
   <p><strong>Last question:</strong> ${esc(r.script.final_question)}</p>${r.script.value_question ? `<p><strong>Would they pay:</strong> ${esc(r.script.value_question)}</p>` : ''}</details>
   <div class="row"><button type="button" class="secondary" id="preview-test">Preview the test</button>${reuse ? (held ? '<button type="button" class="secondary" disabled aria-describedby="reuse-h">Use as a template</button>' : `<a class="btn secondary" href="#/new?app=${app.id}&from=${r.id}" aria-describedby="reuse-h">Use as a template</a>`) : ''}</div>
