@@ -834,8 +834,11 @@ async function reportDialog(type, id) {
 }
 
 // ---------- test: queue ----------
+// iPhone Safari (iOS 27) says it can capture a window, but the page is paused once you switch to the app. iPads say they're Macs.
+const HANDHELD = /iPhone|iPad|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const deviceOf = (ua, handheld) => (/Android/.test(ua) ? 'android' : /iPhone/.test(ua) ? 'iphone' : handheld ? '' : 'laptop'); // '' is an iPad: we have no tests for it
 async function viewQueue() {
-  const [lap, ph, an] = await Promise.all(['laptop', 'iphone', 'android'].map((d) => api(`/api/queue?device=${d}`)));
+  const [lap, ph, an, { tests }] = await Promise.all([...['laptop', 'iphone', 'android'].map((d) => api(`/api/queue?device=${d}`)), api('/api/assignments/mine')]);
   const has = (d) => (state.me.devices || []).includes(d);
   const cur = lap.current;
   an.items = an.items.filter((i) => !ph.items.some((x) => x.request_id === i.request_id)); // websites work on either phone
@@ -843,6 +846,14 @@ async function viewQueue() {
     <span class="small muted">${esc(i.app.platform_label)} · ${esc(i.app.category)} · about ${i.minutes} minutes · ${i.task_count} tasks${i.house ? ' · Indy Vibe\'s own app: up to 2 credits a month' : ''}</span></div></div><span class="row">${i.best_fit ? '<span class="chip info">Good fit for you</span>' : ''}<span class="chip ok">Earn 1 credit</span></span></div>
     <p class="small">${esc(i.intro)}</p>
     <div><button data-claim="${i.request_id}" ${cur ? 'disabled' : ''}>Take this test</button> <button class="link small" data-report-app="${i.request_id}">Report</button></div></li>`;
+  // The device they're holding comes first, then their own tests, then their other devices.
+  const here = deviceOf(navigator.userAgent, HANDHELD);
+  const section = ([d, title, name, tick, items]) => `<section class="card"><h2>${title}</h2>${items.length ? `<ul class="list">${items.map(card).join('')}</ul>`
+    : has(d) ? `<p class="empty">Nothing for ${name} right now. New tests arrive as members ask for them.</p>` : `<p class="empty">Tick "${tick}" on your <a href="#/account">Account</a> page to see tests you take on it.</p>`}</section>`;
+  const lists = [['laptop', here === 'laptop' ? 'On this laptop' : 'On a laptop', 'laptops', 'A laptop', lap.items], ['iphone', here === 'iphone' ? 'On this iPhone' : 'On your iPhone', 'iPhone', 'An iPhone', ph.items],
+    ['android', here === 'android' ? 'On this Android phone' : 'On your Android phone', 'Android', 'An Android phone', an.items]].filter(([d]) => d !== 'android' || has(d) || here === d);
+  if (here !== 'laptop') lists.push(lists.shift()); // on a phone or iPad, laptop tests go last
+  const first = lists.filter(([d]) => d === here); const others = lists.filter(([d]) => d !== here);
   main.innerHTML = `
   ${state.me.is_owner ? '<p class="note">Your own apps aren\'t listed here. <button class="link" id="pv-start">View as a free tester</button> to see what others see.</p>' : ''}
   <h1>Test an app, earn a credit</h1>
@@ -850,22 +861,20 @@ async function viewQueue() {
   ${cur ? `<section class="card" style="border-color:var(--ink)"><h2>Your test in progress</h2><div class="with-icon" style="margin:12px 0">${appIcon(cur.app)}<p style="margin:0"><strong>${esc(cur.app.name)}</strong><br>Send it by ${fmtDate(cur.submit_by)}</p></div>
     <div class="row">${cur.app.platform === 'web_desktop' ? `<a class="btn" href="#/do/${cur.id}">Carry on</a>` : `<a class="btn" href="#/do/${cur.id}">Details and file upload</a>`}<button class="link" id="giveback">Give it back</button></div></section>` : ''}
   ${cur || lap.items.length || ph.items.length || an.items.length ? '' : '<div style="text-align:center"><img class="mascot" src="jlo-box.webp" width="400" height="342" alt="" style="width:170px"></div>'}
-  <section class="card"><h2>On this laptop</h2>${lap.items.length ? `<ul class="list">${lap.items.map(card).join('')}</ul>` : (state.me.devices || []).includes('laptop') ? '<p class="empty">Nothing for laptops right now. New tests arrive as members ask for them.</p>' : '<p class="empty">Tick "A laptop" on your <a href="#/account">Account</a> page to see tests you take on a laptop.</p>'}</section>
-  <section class="card"><h2>On your iPhone</h2>${ph.items.length ? `<ul class="list">${ph.items.map(card).join('')}</ul>` : (state.me.devices || []).includes('iphone') ? '<p class="empty">Nothing for iPhone right now. New tests arrive as members ask for them.</p>' : '<p class="empty">Tick "An iPhone" on your <a href="#/account">Account</a> page to see tests you take on your iPhone.</p>'}</section>
-  ${has('android') ? `<section class="card"><h2>On your Android phone</h2>${an.items.length ? `<ul class="list">${an.items.map(card).join('')}</ul>` : '<p class="empty">Nothing for Android right now. New tests arrive as members ask for them.</p>'}</section>` : ''}
-  <section class="card small"><h2>My tests</h2><div id="mine" class="muted">Loading…</div></section>`;
+  ${first.map(section).join('')}
+  ${tests.length ? '<section class="card small"><h2>My tests</h2><div id="mine" class="muted"></div></section>' : ''}
+  ${others.map(section).join('')}`;
   $$('[data-report-app]').forEach((b) => b.onclick = () => reportDialog('request', b.dataset.reportApp));
   $$('[data-claim]').forEach((b) => b.onclick = async () => {
     try { const { assignment } = await api(`/api/queue/${b.dataset.claim}/claim`, { method: 'POST' }); location.hash = `#/do/${assignment.id}`; } catch (e) { toast(e.message); route(); }
   });
   if (cur) $('#giveback').onclick = async () => { if (confirm('Give this test back so someone else can take it?')) { await api(`/api/assignments/${cur.id}/release`, { method: 'POST' }); toast('Given back.'); route(); } };
-  const { tests } = await api('/api/assignments/mine');
-  $('#mine').innerHTML = tests.length ? `<ul class="list">${tests.map((t) => `<li class="stack"><div class="row spread"><span>${esc(t.app.name)} · ${fmtDate(t.claimed_at)}</span>
+  if (tests.length) $('#mine').innerHTML = `<ul class="list">${tests.map((t) => `<li class="stack"><div class="row spread"><span>${esc(t.app.name)} · ${fmtDate(t.claimed_at)}</span>
     <span class="row">${t.rating ? `<span class="chip ${t.rating.stars >= 3 ? 'ok' : 'bad'}">${t.rating.source === 'auto_7_days' ? 'Not rated in 7 days: credit earned' : `${t.rating.stars} star${t.rating.stars > 1 ? 's' : ''}`}</span>` : chip(t.status)}</span></div>
     ${t.rating && t.rating.stars < 3 ? (t.rating.appeal_status ? `<p class="small muted">${{ open: 'Your appeal is with Indy Vibe (we reply within 5 working days).', upheld: 'Your appeal was upheld: credit added.', declined: 'Your appeal was looked at, and the rating stands.', withdrawn: 'Your appeal closed when you deleted the recording, so the rating stands.' }[t.rating.appeal_status]}</p>`
       : t.recording?.deleted ? '' : `<p class="small"><button class="link" data-appeal="${t.id}">This rating isn't fair: ask Indy Vibe to look</button></p>`) : ''}
     ${['delivered', 'rated'].includes(t.status) ? `<p class="small"><button class="link" data-block="${t.id}" data-name="this builder">Don't match me with this builder again</button></p>` : ''}
-    ${t.recording && t.recording.status === 'complete' && !t.recording.deleted ? `<p class="small"><button class="link" data-delrec="${t.recording.id}" data-appeal-open="${t.rating?.appeal_status === 'open' ? 1 : ''}">Delete my recording</button></p>` : t.recording?.deleted ? '<p class="small muted">Recording deleted.</p>' : ''}</li>`).join('')}</ul>` : 'None yet.';
+    ${t.recording && t.recording.status === 'complete' && !t.recording.deleted ? `<p class="small"><button class="link" data-delrec="${t.recording.id}" data-appeal-open="${t.rating?.appeal_status === 'open' ? 1 : ''}">Delete my recording</button></p>` : t.recording?.deleted ? '<p class="small muted">Recording deleted.</p>' : ''}</li>`).join('')}</ul>`;
   $$('[data-delrec]').forEach((b) => b.onclick = async () => {
     if (!confirm(b.dataset.appealOpen ? 'Your appeal is still open. Without the recording Indy Vibe can\'t check it, so the rating will stand. Delete it anyway? This can\'t be undone.' : 'Delete this recording for good? The builder can no longer watch it, and it can\'t be undone. Any credit you earned stays. If the builder hasn\'t watched it yet, the test no longer counts and earns no credit.')) return;
     try { await api(`/api/recordings/${b.dataset.delrec}`, { method: 'DELETE' }); toast('Recording deleted.'); route(); } catch (e) { toast(e.message); }
@@ -914,9 +923,7 @@ async function viewDoTest(m, params) {
   const tasks = a.script.tasks;
   const simulated = LOCAL && params.get('sim') === '1';
   const step = (n) => `<div class="steps" aria-label="Steps">${['Get ready', 'Record', 'Check and send'].map((s, i) => `<span ${i === n ? 'aria-current="step"' : ''}>${i + 1}. ${s}</span>`).join('')}</div>`;
-  // iPhone Safari (iOS 27) says it can capture a window, but the page is paused once you switch to the app. iPads say they're Macs.
-  const handheld = /iPhone|iPad|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  const browserOk = simulated || (!handheld && !!(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder));
+  const browserOk = simulated || (!HANDHELD && !!(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder));
   const isLaptopTest = a.app.platform === 'web_desktop';
 
   const uploadBox = `<p class="small">MP4, MOV or WebM, up to 20 minutes, with your voice. It starts uploading when you choose it. The builder only gets it when you press Send.</p>
@@ -1026,34 +1033,33 @@ async function viewDoTest(m, params) {
     main.innerHTML = `<p><a href="#/test">← Tests</a></p>${step(0)}
     <h1>${esc(a.app.name)}</h1><p class="muted">${esc(a.app.platform_label)} · about ${a.minutes} minutes · send by ${fmtDate(a.submit_by)}</p>
     ${a.app.platform_label.startsWith('Prototype') ? '<p class="note"><strong>This is a prototype, not a finished app.</strong> Some buttons won\'t do anything. When that happens, say what you expected, then carry on.</p>' : ''}
-    ${isLaptopTest ? '' : '<p><button class="lime" data-start>Start the test</button></p>'}
     <div class="grid two" style="align-items:start">
-    <section class="card stack"><h2>The situation</h2><p>${esc(a.script.intro)}</p><h3>Your ${tasks.length === 1 ? 'task' : `${tasks.length} tasks`}</h3><p class="small">You'll see them one at a time. The first is often about your first look, so it works best unread.</p>
-      <details><summary>See all the tasks</summary><ol>${tasks.map((t) => `<li>${esc(t.goal)}</li>`).join('')}</ol></details>
-      <p class="small"><strong>The app is being tested, not you.</strong> Honest is more useful than kind. Say what you're trying to do. Stuck for two minutes? Say what you expected and move on. Stop before paying, and don't name other people.</p>
-      <p class="small muted">They're goals, not instructions. <strong>Read each one out loud before you start it,</strong> so the builder knows what you're trying to do. If you can't work out how, say so out loud${isLaptopTest ? ' and press "I\'m stuck"' : ''}. That's useful too.</p>
-      <p class="small"><button class="link" id="rep">Something suspicious? Report this app</button></p>
-      <p class="small">Don't want to do this one? <button class="link" id="giveback">Give it back</button></p></section>
-    <section class="card stack"><img class="mascot" src="indy-headphones.webp" width="272" height="400" alt="" style="width:90px"><h2>${isLaptopTest ? 'Before you record' : 'Before you start'}</h2>
-      <div class="note small"><strong>Stay safe</strong><ul style="margin:4px 0 0;padding-left:20px">
+    <section class="card stack"><h2>The situation</h2><p>${esc(a.script.intro)}</p>
+      <details><summary>See ${tasks.length === 1 ? 'the task' : `all ${tasks.length} tasks`}</summary><ol>${tasks.map((t) => `<li>${esc(t.goal)}</li>`).join('')}</ol></details>
+      <p class="hint">You'll see ${tasks.length === 1 ? 'it' : 'them one at a time'} as you go. It works best if you don't read ahead.</p>
+      <ul class="small tight"><li><strong>The app is being tested, not you.</strong> Honest is more useful than kind.</li>
+        ${isLaptopTest ? '<li><strong>Read each task out loud,</strong> then keep talking as you do it.</li><li>Stuck for two minutes? Press "I\'m stuck", say what you expected and move on.</li>' : ''}
+        <li>Stop before paying, and don't name other people.</li></ul>
+      <p class="small"><button class="link" id="giveback">Give this test back</button> <button class="link" id="rep">Report this app</button></p></section>
+    <section class="card stack"><div class="row" style="flex-wrap:nowrap"><img class="mascot" src="indy-headphones.webp" width="272" height="400" alt="" style="width:44px"><h2 style="margin:0">${isLaptopTest ? 'Before you record' : 'Before you start'}</h2></div>
+      <div class="note small"><strong>Stay safe</strong><ul class="tight">
         <li>${native ? 'Only install the app from the link we give you. Never install anything else it asks for.' : 'Never install anything from the website, even if it says you need to.'}</li>
         <li>Say no if it asks for your contacts, photos, location, a VPN or device management, unless a task clearly needs it.</li>
         <li>Never type a password you use anywhere else.</li>
         <li>If something feels wrong, stop and report it.</li></ul></div>
-      ${isLaptopTest && !browserOk ? `<p class="note"><strong>This test needs a laptop.</strong> ${handheld ? 'Phones and tablets can\'t record it here. Open club.indyvibe.app on your laptop and sign in: this test is waiting for you there.' : 'This browser can\'t record a window. Use Chrome, Edge, Firefox or Safari on a laptop, or record with your computer\'s own recorder and upload the file below.'}</p>` : isLaptopTest ? `
-      <label class="check"><input type="checkbox" class="bc"> <span>Open the app in a new window: <a href="${esc(a.app.link)}" target="_blank" rel="noopener noreferrer">${esc(a.app.link)}</a></span></label>
-      <label class="check"><input type="checkbox" class="bc"> <span>Close or hide anything private: email, messages, other tabs. Turn on Do Not Disturb.</span></label>
-      <label class="check"><input type="checkbox" class="bc"> <span>If the builder included a test login, use it. If not, use made-up details. Never your own.</span></label>
-      <div class="stack"><strong>Check your microphone</strong><p class="small">Press the button and say your name out loud.</p>
-        <div class="row"><button type="button" class="secondary" id="mic">Check my microphone</button><span id="mic-state" class="small" aria-live="polite"></span></div>
-        <div class="meter" aria-hidden="true"><i id="mic-level"></i></div></div>
-      <p class="small">You'll share <strong>only the window with the app</strong>, never your whole screen. Everything in that window and everything you say is recorded until you stop. The builder and Indy Vibe can watch it; we keep it for 90 days. You can delete it at any time.</p>
+      ${isLaptopTest && !browserOk ? `<p class="note"><strong>This test needs a laptop.</strong> ${HANDHELD ? 'Phones and tablets can\'t record it here. Open club.indyvibe.app on your laptop and sign in: this test is waiting for you there.' : 'This browser can\'t record a window. Use Chrome, Edge, Firefox or Safari on a laptop, or record with your computer\'s own recorder and upload the file below.'}</p>` : isLaptopTest ? `
+      <div><label class="check"><input type="checkbox" class="bc"> <span>Open the app in a new window: <a href="${esc(a.app.link)}" target="_blank" rel="noopener noreferrer">${esc(a.app.link)}</a></span></label>
+      <label class="check"><input type="checkbox" class="bc"> <span>Hide anything private, such as email and messages, and turn on Do Not Disturb.</span></label>
+      <label class="check"><input type="checkbox" class="bc"> <span>If the builder included a test login, use it. If not, use made-up details. Never your own.</span></label></div>
+      <div class="row"><button type="button" class="secondary" id="mic">Check my microphone</button><span id="mic-state" class="small" aria-live="polite">Press it, then say your name out loud.</span></div>
+      <div class="meter" aria-hidden="true"><i id="mic-level"></i></div>
+      <p class="small">Share <strong>only the app's window</strong>, never your whole screen. Everything in it and everything you say is recorded until you stop. The builder and Indy Vibe can watch it. We keep it for 90 days, and you can delete it at any time.</p>
       <label class="check"><input type="checkbox" class="bc" id="consent"> <span>I agree to record that window and my voice for this test.</span></label>
       <button id="go" disabled>Start recording</button>
       ${LOCAL ? `<p class="hint">Prototype: <a href="#/do/${a.id}?sim=1">use a simulated screen and voice</a> to try the flow without sharing a window.</p>` : ''}`
-      : `<ul class="small" style="margin:0;padding-left:20px"><li>You'll record with your phone's own screen recorder. We'll show you how.</li><li>Turn on Do Not Disturb, so no messages appear.</li><li>If the builder included a test login, use it. If not, use made-up details. Never your own.</li></ul>
+      : `<ul class="small tight"><li>Turn on Do Not Disturb, so no messages appear.</li><li>If the builder included a test login, use it. If not, use made-up details. Never your own.</li><li>You'll record with your phone's own screen recorder. We'll show you how.</li></ul>
       ${liveListing(a.app.link) ? '<p class="note small">This app is live in the store. <strong>Please don\'t rate or review it there</strong> because of this test: your recording is the feedback, and your credit is for that.</p>' : ''}
-      <div><button data-start>Start the test</button></div>`}
+      <div><button class="lime" data-start>Start the test</button></div>`}
       ${isLaptopTest ? `<details><summary>Recorded another way? Upload the file</summary><div class="stack" style="margin-top:10px">${uploadBox}</div></details>` : ''}
     </section></div>`;
     $('#rep').onclick = () => reportDialog('request', a.request_id);
@@ -1116,7 +1122,7 @@ async function viewDoTest(m, params) {
       <div class="card guide" id="guide-home"></div>`;
     const renderGuide = (root) => {
       const t = tasks[current - 1];
-      root.innerHTML = (a.on_hold && root !== $('#guide-home') ? heldNote(a) : '') + (t ? `<p class="small muted" style="margin:0">Task ${current} of ${tasks.length}</p><h3 style="margin:.2em 0 .4em">${esc(t.goal)}</h3><p class="small" style="margin:0 0 .8em">Read the task out loud first, then keep talking as you do it.</p>
+      root.innerHTML = (a.on_hold && root !== $('#guide-home') ? heldNote(a) : '') + (t ? `<p class="small muted" style="margin:0">Task ${current} of ${tasks.length}</p>${current === 1 ? `<p class="small" style="margin:.4em 0 0">${esc(a.script.intro)}</p>` : ''}<h3 style="margin:.2em 0 .4em">${esc(t.goal)}</h3><p class="small" style="margin:0 0 .8em">Read the task out loud first, then keep talking as you do it.</p>
         <div id="ease" hidden><p class="small" style="margin:0 0 6px">How easy was that?</p><div class="row" role="group" aria-label="How easy, 1 to 5">${[1, 2, 3, 4, 5].map((n) => `<button data-e="${n}" class="secondary" style="padding:6px 12px">${n}</button>`).join('')}</div><p class="hint">1 is very hard, 5 is very easy</p></div>
         <div class="row" id="gbtns"><button id="done">Done, next task</button><button class="secondary" id="stuck">I'm stuck</button></div>
         <p class="hint" id="stuck-note" hidden role="status">Noted for the builder. Say out loud what you expected. Keep trying, or press "Done, next task" to move on.</p>`
@@ -1144,7 +1150,7 @@ async function viewDoTest(m, params) {
     const openPip = async () => {
       if (!window.documentPictureInPicture) return;
       try {
-        pip = await documentPictureInPicture.requestWindow({ width: 360, height: 280 });
+        pip = await documentPictureInPicture.requestWindow({ width: 360, height: 380 });
         [...document.styleSheets].forEach((s) => { try { const st = pip.document.createElement('style'); st.textContent = [...s.cssRules].map((r) => r.cssText).join('\n'); pip.document.head.appendChild(st); } catch { /* cross-origin */ } });
         pip.document.body.style.padding = '14px';
         pip.addEventListener('pagehide', () => { pip = null; });
