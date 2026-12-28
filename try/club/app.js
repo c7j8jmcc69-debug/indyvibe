@@ -31,7 +31,7 @@ const FIVE = 5; // tests we recommend per app (src/first-test.js has the same nu
 const byDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 // How far an app is towards five tests, and why five. Sources: see fiveSection in src/free.js.
 const fiveMeter = (n) => `<div class="meter" role="img" aria-label="${Math.min(n, FIVE)} of ${FIVE} tests done"><i style="width:${(Math.min(n, FIVE) / FIVE) * 100}%"></i></div>`;
-const fiveCard = (n, button = true) => (n >= FIVE ? `<section class="card"><img class="mascot" src="duo-party.png" alt="" style="width:170px"><h2>You have ${n} tests</h2><p>That's enough to see the pattern. Fix what several people hit first, then test the new version.</p></section>` : `<section class="card stack"><h2>${n} of ${FIVE} recommended tests</h2>${fiveMeter(n)}
+const fiveCard = (n, button = true) => (n >= FIVE ? `<section class="card"><img class="mascot" src="duo-party.webp" width="400" height="302" alt="" style="width:170px"><h2>You have ${n} tests</h2><p>That's enough to see the pattern. Fix what several people hit first, then test the new version.</p></section>` : `<section class="card stack"><h2>${n} of ${FIVE} recommended tests</h2>${fiveMeter(n)}
   <p><strong>One person shows you their problems. Five show you the pattern.</strong> You'll know what to fix first, what can wait, and how five people react to your price.</p>
   <p class="small muted">Why five? Usability researcher Jakob Nielsen found that <a href="https://www.nngroup.com/articles/why-you-only-need-to-test-with-5-users/" target="_blank" rel="noopener">five testers find about 85% of the problems</a>, on average. Google Ventures' <a href="https://www.gv.com/sprint/" target="_blank" rel="noopener">Design Sprint</a> tests with five people too.</p>
   ${button ? `<a class="btn lime" href="#/more">Get ${FIVE - n} more</a>` : ''}</section>`);
@@ -193,14 +193,14 @@ async function viewSignIn() {
         <p class="hint">Use a second browser or a private window to be two members at once. <button class="link" id="reset">Reset the sample data</button></p>
       </div>
     </div>
-    <div style="text-align:center"><img class="mascot" id="si-pic" src="indy-standing.png" alt="Indy, the club's dog mascot" style="width:220px"></div>
+    <div style="text-align:center"><img class="mascot" id="si-pic" src="indy-standing.webp" width="405" height="480" alt="Indy, the club's dog mascot" style="width:220px"></div>
   </div>`;
   info.then((i) => { if (i.signups && $('#to-join')) $('#to-join').hidden = false; });
   let email = '';
   const start = async (e) => {
     email = e;
     const d = await api('/api/auth/start', { method: 'POST', body: { email } });
-    $('#f-email').hidden = true; $('#f-code').hidden = false; $('#si-pic').src = 'indy-envelope.png'; $('#sent-to').textContent = email;
+    $('#f-email').hidden = true; $('#f-code').hidden = false; $('#si-pic').src = 'indy-envelope.webp'; $('#sent-to').textContent = email;
     if (d.dev_code) { const n = $('#devcode'); n.hidden = false; n.innerHTML = `Development only, no email is sent: your code is <strong>${d.dev_code}</strong>. <button type="button" class="link" id="fill">Fill it in</button>`; $('#fill').onclick = () => { $('#code').value = d.dev_code; }; }
     $('#code').focus();
     return d;
@@ -243,7 +243,7 @@ async function viewJoin() {
     <p class="note small"><strong>When you test an app, its builder gets your screen recording, your voice and your first name.</strong> Recordings can show personal things on your screen, so turn on Do Not Disturb first. We're based in the UK and use services in the EU and US.</p>
     <label class="check"><input type="checkbox" id="j-ok"> <span>I'm 18 or over, and I agree to the <a href="../terms.html">terms</a>. The <a href="../privacy.html">privacy policy</a> says how we use your details.</span></label>
     <button type="submit" class="lime" id="j-go">Email me a code</button></form>
-  <form id="jc" class="card stack" hidden novalidate><img class="mascot" src="indy-envelope.png" alt=""><p>We've sent a 6-digit code to <strong id="j-to"></strong>. It works for 15 minutes.</p>
+  <form id="jc" class="card stack" hidden novalidate><img class="mascot" src="indy-envelope.webp" width="400" height="341" alt=""><p>We've sent a 6-digit code to <strong id="j-to"></strong>. It works for 15 minutes.</p>
     <div class="field"><label for="j-code">Code</label><input id="j-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"><p class="hint" id="j-dev"></p></div>
     <div class="row"><button type="submit">Become a member</button><button type="button" class="link" id="j-back">Change my details</button></div></form>
   <section class="card"><h2>What's free, and what isn't</h2><p>Everyone who signs up is a member.</p><ul>
@@ -306,7 +306,7 @@ async function viewTesters(_, params) {
     <label class="check"><input type="checkbox" id="t-ok"> <span>I'm 18 or over and I live in the UK.</span></label>
     <p class="small muted" style="margin:0">We use these details only to run the list and offer you paid tests. You can come off it at any time. See our <a href="../privacy.html">privacy policy</a>.</p>
     <button type="submit" class="lime">Email me a code</button></form>
-  <form id="tc" class="card stack" hidden novalidate><img class="mascot" src="indy-envelope.png" alt=""><p>We've sent a 6-digit code to <strong id="t-to"></strong>. It works for 15 minutes.</p>
+  <form id="tc" class="card stack" hidden novalidate><img class="mascot" src="indy-envelope.webp" width="400" height="341" alt=""><p>We've sent a 6-digit code to <strong id="t-to"></strong>. It works for 15 minutes.</p>
     <div class="field"><label for="t-code">Code</label><input id="t-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"><p class="hint" id="t-dev"></p></div>
     <div class="row"><button type="submit">Join the list</button><button type="button" class="link" id="t-back">Change my details</button></div></form>
   <p style="margin-top:16px">Built an app yourself? <a href="#/join">Get it tested, free</a>.</p>`);
@@ -326,7 +326,7 @@ async function viewTesters(_, params) {
     ev.preventDefault();
     busy(ev.target, async () => {
       await api('/api/panel/confirm', { method: 'POST', body: { email, code: $('#t-code').value } });
-      wrap(`<div class="card stack" style="text-align:center"><img class="mascot" src="jlo-star.png" alt="" style="margin:auto"><h1>You're on the list</h1>
+      wrap(`<div class="card stack" style="text-align:center"><img class="mascot" src="jlo-star.webp" width="316" height="400" alt="" style="margin:auto"><h1>You're on the list</h1>
         <p>Paid tests start when Indy Vibe launches. We're working hard to do that as soon as we can, and by 30 April 2027 at the latest. When we're ready we'll email you a short sample test. Being on the list doesn't guarantee you work.</p>
         <p class="small muted">We've emailed you a link to come off the list at any time.</p></div>`);
       window.scrollTo(0, 0);
@@ -555,7 +555,7 @@ async function viewNewTest(_m, params) {
       <p><strong>Three tasks is plenty.</strong> A first look, the last time they needed this, and the main job.</p>
       <p><strong>No real details.</strong> Give a test login and fake data in the situation if they need one.</p>
       <p><strong>Testers think out loud.</strong> You'll hear what they expect, what surprises them and where they'd give up.</p>
-      <img class="mascot" src="jlo-sitting.png" alt="" style="width:90px">
+      <img class="mascot" src="jlo-sitting.webp" width="371" height="480" alt="" style="width:90px">
     </aside></div>`;
     const sync = () => {
       s.intro = $('#intro').value; s.final_question = $('#final').value; s.value_question = $('#value').value; s.best_if = $('#bestif').value;
@@ -724,7 +724,7 @@ async function viewQueue() {
   <p class="muted">Each test takes 8 to 20 minutes. Think out loud the whole time. If the builder rates it 3 stars or more, you earn 1 credit to spend on a test of your own app.${isFree() ? ' <strong>If you add an app, your first one also opens its free test.</strong> Spending credits needs full membership; until then we keep them for you.' : ''}</p>
   ${cur ? `<section class="card" style="border-color:var(--ink)"><h2>Your test in progress</h2><div class="with-icon" style="margin:12px 0">${appIcon(cur.app)}<p style="margin:0"><strong>${esc(cur.app.name)}</strong><br>Send it by ${fmtDate(cur.submit_by)}</p></div>
     <div class="row">${cur.app.platform === 'web_desktop' ? `<a class="btn" href="#/do/${cur.id}">Carry on</a>` : `<a class="btn" href="#/do/${cur.id}">Details and file upload</a>`}<button class="link" id="giveback">Give it back</button></div></section>` : ''}
-  ${cur || lap.items.length || ph.items.length || an.items.length ? '' : '<div style="text-align:center"><img class="mascot" src="jlo-box.png" alt="" style="width:170px"></div>'}
+  ${cur || lap.items.length || ph.items.length || an.items.length ? '' : '<div style="text-align:center"><img class="mascot" src="jlo-box.webp" width="400" height="342" alt="" style="width:170px"></div>'}
   <section class="card"><h2>On this laptop</h2>${lap.items.length ? `<ul class="list">${lap.items.map(card).join('')}</ul>` : (state.me.devices || []).includes('laptop') ? '<p class="empty">Nothing for laptops right now. New tests arrive as members ask for them.</p>' : '<p class="empty">Tick "A laptop" on your <a href="#/account">Account</a> page to see tests you take on a laptop.</p>'}</section>
   <section class="card"><h2>On your iPhone</h2>${ph.items.length ? `<ul class="list">${ph.items.map(card).join('')}</ul>` : (state.me.devices || []).includes('iphone') ? '<p class="empty">Nothing for iPhone right now. New tests arrive as members ask for them.</p>' : '<p class="empty">Tick "An iPhone" on your <a href="#/account">Account</a> page to see tests you take on your iPhone.</p>'}</section>
   ${has('android') ? `<section class="card"><h2>On your Android phone</h2>${an.items.length ? `<ul class="list">${an.items.map(card).join('')}</ul>` : '<p class="empty">Nothing for Android right now. New tests arrive as members ask for them.</p>'}</section>` : ''}
@@ -909,7 +909,7 @@ async function viewDoTest(m, params) {
       <p class="small muted">They're goals, not instructions. <strong>Read each one out loud before you start it,</strong> so the builder knows what you're trying to do. If you can't work out how, say so out loud${isLaptopTest ? ' and press "I\'m stuck"' : ''}. That's useful too.</p>
       <p class="small"><button class="link" id="rep">Something suspicious? Report this app</button></p>
       <p class="small">Don't want to do this one? <button class="link" id="giveback">Give it back</button></p></section>
-    <section class="card stack"><img class="mascot" src="indy-headphones.png" alt="" style="width:90px"><h2>${isLaptopTest ? 'Before you record' : 'Before you start'}</h2>
+    <section class="card stack"><img class="mascot" src="indy-headphones.webp" width="272" height="400" alt="" style="width:90px"><h2>${isLaptopTest ? 'Before you record' : 'Before you start'}</h2>
       <div class="note small"><strong>Stay safe</strong><ul style="margin:4px 0 0;padding-left:20px">
         <li>${native ? 'Only install the app from the link we give you. Never install anything else it asks for.' : 'Never install anything from the website, even if it says you need to.'}</li>
         <li>Say no if it asks for your contacts, photos, location, a VPN or device management, unless a task clearly needs it.</li>
@@ -1130,7 +1130,7 @@ async function viewDoTest(m, params) {
         window.scrollTo(0, 0);
         save({});
         const practice = res.practice ? '<p class="note"><strong>Practice run: it uploaded, and only you can see it.</strong> A real tester sees the rest of this page.</p><p><a class="btn lime" href="#/practice">See what the builder gets</a></p>' : '';
-        main.innerHTML = `${practice}<div class="card stack" style="text-align:center"><img class="mascot" src="jlo-star.png" alt="" style="margin:auto">
+        main.innerHTML = `${practice}<div class="card stack" style="text-align:center"><img class="mascot" src="jlo-star.webp" width="316" height="400" alt="" style="margin:auto">
           <h1>${res.status === 'delivered' ? 'Sent to the builder' : 'Sent: Indy Vibe will give it a quick check'}</h1>
           ${res.checks.notes.length ? `<ul style="text-align:left;max-width:520px;margin:0 auto">${res.checks.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : '<p>Everything looked good: long enough, we could hear you, and every task was marked.</p>'}
           <p class="muted">You'll get 1 credit when the builder rates it 3 stars or more. If they don't rate it within 7 days, you get it anyway.</p>
