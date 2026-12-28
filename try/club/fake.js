@@ -103,7 +103,7 @@
       db.out = false; return { ok: true }; }],
     ['POST', /^\/api\/auth\/logout$/, function () { db.out = true; return { ok: true }; }],
     ['GET', /^\/api\/me$/, function () { return { member: db.me, balance: balance(), profile: db.profile }; }],
-    ['PUT', /^\/api\/me$/, function (m, b) { if (!String(b.first_name || '').trim()) fail(400, 'Add your first name.'); db.me.first_name = b.first_name.trim(); db.me.devices = b.devices; db.profile = b.profile || {}; return { ok: true }; }],
+    ['PUT', /^\/api\/me$/, function (m, b) { if ('first_name' in b) { if (!String(b.first_name || '').trim()) fail(400, 'Add your first name.'); db.me.first_name = b.first_name.trim(); } if (b.devices) db.me.devices = b.devices; if (b.profile) db.profile = b.profile; return { ok: true }; }],
     ['DELETE', /^\/api\/me$/, function () { db = fresh(); return { ok: true }; }],
     ['GET', /^\/api\/apps$/, function () { return { apps: db.apps.map(appOut), first_used: db.requests.some(function (r) { return r.first_test; }) }; }],
     ['POST', /^\/api\/apps$/, function (m, b) {

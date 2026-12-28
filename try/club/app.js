@@ -114,7 +114,7 @@ async function refreshMe() {
 const routes = [
   [/^#\/signin$/, viewSignIn, false], [/^#\/join$/, viewJoin, false], [/^#\/testers$/, viewTesters, false], [/^#\/panel$/, viewPanel], [/^#\/more$/, viewMore], [/^#\/build$/, viewBuild], [/^#\/new$/, viewNewTest], [/^#\/edit$/, viewEditApp], [/^#\/request\/([\w-]+)$/, viewResults],
   [/^#\/test$/, viewQueue], [/^#\/do\/([\w-]+)$/, viewDoTest], [/^#\/credits$/, viewCredits], [/^#\/owner$/, viewOwner],
-  [/^#\/account$/, viewAccount], [/^#\/practice$/, viewPractice], [/^#\/free$/, viewFreeList], [/^#\/free\/([\w-]+)$/, viewFree],
+  [/^#\/account$/, viewAccount], [/^#\/account\/you$/, viewAccountYou], [/^#\/account\/about$/, viewAccountAbout], [/^#\/account\/help$/, viewAccountHelp], [/^#\/account\/delete$/, viewAccountDelete], [/^#\/practice$/, viewPractice], [/^#\/free$/, viewFreeList], [/^#\/free\/([\w-]+)$/, viewFree],
 ];
 let cleanup = null;
 // Phone recordings are about 100 MB a minute, so make them smaller here before uploading (public/shrink.mjs). Always gives back
@@ -395,7 +395,7 @@ async function viewBuild() {
   const toWatch = requests.reduce((t, r) => t + r.to_watch, 0);
   const free = isFree(); const live = apps.find((a) => a.status !== 'rejected');
   const firstTest = (a) => { const f = a.first_test; if (!f) return '';
-    const box = (h, html) => `<section class="card stack" style="border-color:var(--ink)"><h2>${h}</h2>${html}</section>`;
+    const box = (h, html) => `<section class="card stack five"><h2>${h}</h2>${html}</section>`;
     if (f.status === 'ready') return a.tests_done > 1 ? '' : box(`Your first test of ${esc(a.name)} is ready`, `<p>Watch where ${esc(f.tester || 'Christian')} got stuck, and what worked.</p><a class="btn lime" href="${esc(f.path)}">Watch it</a>`);
     if (f.status === 'locked') return f.checking ? box('Thanks for giving a test', `<p>It needs a quick look first. If it's fine, ${esc(a.name)} opens for its free test straight after.</p>`)
       : box(`Test an app to get ${esc(a.name)} tested`, '<p>It takes about 15 minutes. As soon as you send your test, your app opens for its free one.</p><a class="btn lime" href="#/test">Choose an app to test</a>');
@@ -931,14 +931,14 @@ async function viewQueue() {
   const has = (d) => (state.me.devices || []).includes(d);
   const cur = lap.current;
   an.items = an.items.filter((i) => !ph.items.some((x) => x.request_id === i.request_id)); // websites work on either phone
-  const card = (i) => `<li class="stack"><div class="row spread"><div class="with-icon">${appIcon(i.app)}<div><strong>${esc(i.app.name)}</strong>${tagline(i.app)}<br>
-    <span class="small muted">${esc(i.app.platform_label)} · ${esc(i.app.category)} · about ${i.minutes} minutes · ${i.task_count} tasks${i.house ? ' · Indy Vibe\'s own app: up to 2 credits a month' : ''}</span></div></div><span class="row">${i.best_fit ? '<span class="chip info">Good fit for you</span>' : ''}<span class="chip ok">Earn 1 credit</span></span></div>
-    <p class="small">${esc(i.intro)}</p>
-    <div><button data-claim="${i.request_id}" ${cur ? 'disabled' : ''}>Take this test</button> <button class="link small" data-report-app="${i.request_id}">Report</button></div></li>`;
+  // Each test is a card of its own, like Your apps: the title bar says which app and what it earns, the body what to do (owner, 28 Dec 2026).
+  const card = (i) => `<li class="app-row record"><div class="app-head"><div class="with-icon">${appIcon(i.app)}<div><strong>${esc(i.app.name)}</strong>${tagline(i.app)}<br>
+    <span class="small muted">${esc(i.app.platform_label)} · ${esc(i.app.category)} · about ${i.minutes} minutes · ${i.task_count} task${i.task_count === 1 ? '' : 's'}${i.house ? ' · Indy Vibe\'s own app: up to 2 credits a month' : ''}</span></div></div><div class="app-acts">${i.best_fit ? '<span class="chip info">Good fit for you</span>' : ''}<span class="chip ok">Earn 1 credit</span></div></div>
+    <div class="row spread test-row"><span class="small">${esc(i.intro)}</span><span class="row test-acts take"><button class="link small" data-report-app="${i.request_id}" aria-label="Report ${esc(i.app.name)}">Report</button><button data-claim="${i.request_id}" aria-label="Take this test: ${esc(i.app.name)}" ${cur ? 'disabled' : ''}>Take this test</button></span></div></li>`;
   // The device they're holding comes first, then their own tests, then their other devices.
   const here = deviceOf(navigator.userAgent, HANDHELD);
-  const section = ([d, title, name, tick, items]) => `<section class="card"><h2>${title}</h2>${items.length ? `<ul class="list">${items.map(card).join('')}</ul>`
-    : has(d) ? `<p class="empty">Nothing for ${name} right now. New tests arrive as members ask for them.</p>` : `<p class="empty">Tick "${tick}" on your <a href="#/account">Account</a> page to see tests you take on it.</p>`}</section>`;
+  const section = ([d, title, name, tick, items]) => `<section class="test-sec"><h2>${title}</h2>${items.length ? `<ul class="records">${items.map(card).join('')}</ul>`
+    : `<div class="card"><p class="empty">${has(d) ? `Nothing for ${name} right now. New tests arrive as members ask for them.` : `Tick "${tick}" on your <a href="#/account/you">Account</a> page to see tests you take on it.`}</p></div>`}</section>`;
   const lists = [['laptop', here === 'laptop' ? 'On this laptop' : 'On a laptop', 'laptops', 'A laptop', lap.items], ['iphone', here === 'iphone' ? 'On this iPhone' : 'On your iPhone', 'iPhone', 'An iPhone', ph.items],
     ['android', here === 'android' ? 'On this Android phone' : 'On your Android phone', 'Android', 'An Android phone', an.items]].filter(([d]) => d !== 'android' || has(d) || here === d);
   if (here !== 'laptop') lists.push(lists.shift()); // on a phone or iPad, laptop tests go last
@@ -947,23 +947,22 @@ async function viewQueue() {
   ${state.me.is_owner ? '<p class="note">Your own apps aren\'t listed here. <button class="link" id="pv-start">View as a free tester</button> to see what others see.</p>' : ''}
   <h1>Test an app, earn a credit</h1>
   <p class="muted">Each test takes 8 to 20 minutes. Think out loud the whole time. If the builder rates it 3 stars or more, you earn 1 credit to spend on a test of your own app.${isFree() ? ' <strong>If you add an app, your first one also opens its free test.</strong> Spending credits needs full membership; until then we keep them for you.' : ''}</p>
-  ${cur ? `<section class="card" style="border-color:var(--ink)"><h2>Your test in progress</h2><div class="with-icon" style="margin:12px 0">${appIcon(cur.app)}<p style="margin:0"><strong>${esc(cur.app.name)}</strong><br>Send it by ${fmtDate(cur.submit_by)}</p></div>
+  ${cur ? `<section class="card five"><h2>Your test in progress</h2><div class="with-icon" style="margin:12px 0">${appIcon(cur.app)}<p style="margin:0"><strong>${esc(cur.app.name)}</strong><br>Send it by ${fmtDate(cur.submit_by)}</p></div>
     <div class="row">${cur.app.platform === 'web_desktop' ? `<a class="btn" href="#/do/${cur.id}">Carry on</a>` : `<a class="btn" href="#/do/${cur.id}">Details and file upload</a>`}<button class="link" id="giveback">Give it back</button></div></section>` : ''}
   ${cur || lap.items.length || ph.items.length || an.items.length ? '' : '<div style="text-align:center"><img class="mascot" src="jlo-box.webp" width="400" height="342" alt="" style="width:170px"></div>'}
   ${first.map(section).join('')}
-  ${tests.length ? '<section class="card small"><h2>My tests</h2><div id="mine" class="muted"></div></section>' : ''}
+  ${tests.length ? '<section class="test-sec"><h2>My tests</h2><div id="mine"></div></section>' : ''}
   ${others.map(section).join('')}`;
   $$('[data-report-app]').forEach((b) => b.onclick = () => reportDialog('request', b.dataset.reportApp));
   $$('[data-claim]').forEach((b) => b.onclick = async () => {
     try { const { assignment } = await api(`/api/queue/${b.dataset.claim}/claim`, { method: 'POST' }); location.hash = `#/do/${assignment.id}`; } catch (e) { toast(e.message); route(); }
   });
   if (cur) $('#giveback').onclick = async () => { if (confirm('Give this test back so someone else can take it?')) { await api(`/api/assignments/${cur.id}/release`, { method: 'POST' }); toast('Given back.'); route(); } };
-  if (tests.length) $('#mine').innerHTML = `<ul class="list">${tests.map((t) => `<li class="stack"><div class="row spread"><span>${esc(t.app.name)} · ${fmtDate(t.claimed_at)}</span>
-    <span class="row">${t.rating ? `<span class="chip ${t.rating.stars >= 3 ? 'ok' : 'bad'}">${t.rating.source === 'auto_7_days' ? 'Not rated in 7 days: credit earned' : `${t.rating.stars} star${t.rating.stars > 1 ? 's' : ''}`}</span>` : chip(t.status)}</span></div>
-    ${t.rating && t.rating.stars < 3 ? (t.rating.appeal_status ? `<p class="small muted">${{ open: 'Your appeal is with Indy Vibe (we reply within 5 working days).', upheld: 'Your appeal was upheld: credit added.', declined: 'Your appeal was looked at, and the rating stands.', withdrawn: 'Your appeal closed when you deleted the recording, so the rating stands.' }[t.rating.appeal_status]}</p>`
+  if (tests.length) $('#mine').innerHTML = `<ul class="records">${tests.map((t) => { const body = `${t.rating && t.rating.stars < 3 ? (t.rating.appeal_status ? `<p class="small muted">${{ open: 'Your appeal is with Indy Vibe (we reply within 5 working days).', upheld: 'Your appeal was upheld: credit added.', declined: 'Your appeal was looked at, and the rating stands.', withdrawn: 'Your appeal closed when you deleted the recording, so the rating stands.' }[t.rating.appeal_status]}</p>`
       : t.recording?.deleted ? '' : `<p class="small"><button class="link" data-appeal="${t.id}">This rating isn't fair: ask Indy Vibe to look</button></p>`) : ''}
     ${['delivered', 'rated'].includes(t.status) ? `<p class="small"><button class="link" data-block="${t.id}" data-name="this builder">Don't match me with this builder again</button></p>` : ''}
-    ${t.recording && t.recording.status === 'complete' && !t.recording.deleted ? `<p class="small"><button class="link" data-delrec="${t.recording.id}" data-appeal-open="${t.rating?.appeal_status === 'open' ? 1 : ''}">Delete my recording</button></p>` : t.recording?.deleted ? '<p class="small muted">Recording deleted.</p>' : ''}</li>`).join('')}</ul>`;
+    ${t.recording && t.recording.status === 'complete' && !t.recording.deleted ? `<p class="small"><button class="link" data-delrec="${t.recording.id}" data-appeal-open="${t.rating?.appeal_status === 'open' ? 1 : ''}">Delete my recording</button></p>` : t.recording?.deleted ? '<p class="small muted">Recording deleted.</p>' : ''}`.trim();
+    return `<li class="app-row record${body ? '' : ' bare'}"><div class="app-head"><div class="with-icon">${appIcon(t.app)}<div><strong>${esc(t.app.name)}</strong><br><span class="small muted">Taken ${fmtDate(t.claimed_at)}</span></div></div><div class="app-acts">${t.rating ? `<span class="chip ${t.rating.stars >= 3 ? 'ok' : 'bad'}">${t.rating.source === 'auto_7_days' ? 'Not rated in 7 days: credit earned' : `${t.rating.stars} star${t.rating.stars > 1 ? 's' : ''}`}</span>` : chip(t.status)}</div></div>${body ? `<div class="mine-acts">${body}</div>` : ''}</li>`; }).join('')}</ul>`;
   $$('[data-delrec]').forEach((b) => b.onclick = async () => {
     if (!confirm(b.dataset.appealOpen ? 'Your appeal is still open. Without the recording Indy Vibe can\'t check it, so the rating will stand. Delete it anyway? This can\'t be undone.' : 'Delete this recording for good? The builder can no longer watch it, and it can\'t be undone. Any credit you earned stays. If the builder hasn\'t watched it yet, the test no longer counts and earns no credit.')) return;
     try { await api(`/api/recordings/${b.dataset.delrec}`, { method: 'DELETE' }); toast('Recording deleted.'); route(); } catch (e) { toast(e.message); }
@@ -1379,19 +1378,65 @@ const AGE_BANDS = ['18–24', '25–34', '35–44', '45–54', '55–64', '65+']
 const REGIONS = ['London', 'South East', 'South West', 'East of England', 'Midlands', 'North West', 'North East', 'Yorkshire', 'Scotland', 'Wales', 'Northern Ireland', 'Outside the UK'];
 const INTERESTS = ['Cooking', 'Money', 'Fitness', 'Travel', 'Games', 'Music', 'Parenting', 'Work tools', 'Shopping', 'Learning', 'Health', 'Home and DIY'];
 const NEW_APPS = [['every week', 'Every week'], ['every month', 'Every month'], ['a few times a year', 'A few times a year']];
+const DEVICE_LABELS = [['iphone', 'An iPhone with iOS 18 or later'], ['android', 'An Android phone'], ['laptop', 'A laptop with Chrome, Edge or Firefox']];
+const BUILDER_LABELS = [['builds_apps', 'Build apps yourself'], ['regular_user', 'Use apps, rather than build them']];
+// Account shows what's saved. Each thing you can change opens on a page of its own, like Edit details (owner, 28 Dec 2026).
 async function viewAccount() {
-  const d = await api('/api/me');
-  const m = d.member; const p = d.profile || {}; const ints = new Set(p.interests || []);
-  const opt = (list, cur) => `<option value="">Prefer not to say</option>${list.map((x) => { const [v, l] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`; }).join('')}`;
+  const [d, tk] = await Promise.all([api('/api/me'), api('/api/support')]);
+  const m = d.member; const p = d.profile || {};
+  const label = (list, v) => (list.find(([k]) => k === v) || [])[1];
+  const facts = (rows) => `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+  const answers = [['Age', p.age_band], ['Where you live', p.region], ['Your work', p.work], ['You try new apps', label(NEW_APPS, p.new_apps)],
+    ['Interests', (p.interests || []).join(', ')], ['You mostly', label(BUILDER_LABELS, p.builder)]].filter(([, v]) => v).map(([k, v]) => [k, esc(v)]);
+  const devices = DEVICE_LABELS.filter(([v]) => m.devices.includes(v)).map(([, l]) => l);
+  const head = (id, title, part, text, name) => `<div class="row spread"><h2 id="${id}">${title}</h2><a class="btn secondary compact" href="#/account/${part}" aria-label="${name}">${text}</a></div>`;
   main.innerHTML = `<h1>Your account</h1>
+  <section class="card" aria-labelledby="h-you">${head('h-you', 'You', 'you', 'Edit', 'Edit your name and devices')}
+    ${facts([['First name', esc(m.first_name)], ['You test on', devices.length ? devices.join('<br>') : 'Nothing chosen yet']])}
+    ${devices.length ? '' : '<div class="note"><p><strong>You won\'t see any tests yet.</strong> Tell us what you can test on first.</p><a class="btn" href="#/account/you">Choose your devices</a></div>'}</section>
+  <section class="card" aria-labelledby="h-about">${head('h-about', 'About you', 'about', answers.length ? 'Edit' : 'Add your answers', answers.length ? 'Edit your answers about you' : 'Add your answers about you')}
+    ${answers.length ? facts(answers) : '<p class="small muted">Nothing added yet. It\'s optional, and helps builders find testers like their users.</p>'}</section>
+  <section class="card small"><h2>Membership</h2>
+    <p>${m.founding ? 'Founding member: £19.99 a year for as long as you renew without a break.' : m.plan === 'free' ? 'Free member: one app, and one test of it once you\'ve given one. <a href="#/more">See what full membership adds</a>.' : 'Full member.'}${m.membership_ends_at ? ` Your year runs until ${new Date(m.membership_ends_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.` : ''}</p>
+    <p>Signed in as ${esc(m.email)}. To change your email, write to <a href="mailto:hello@indyvibe.app">hello@indyvibe.app</a>.</p>
+    <p><a href="../terms.html">Terms</a> · <a href="../privacy.html">Privacy</a> · <a href="https://discord.gg/3UTNGKvmZ" target="_blank" rel="noopener">Members' chat on Discord</a></p></section>
+  <section class="card" aria-labelledby="h-help">${head('h-help', 'Get help', 'help', 'Ask for help', 'Ask for help from Indy Vibe')}
+    <p class="small muted">We reply here and by email, usually within 2 working days.</p>
+    <div id="tickets" class="stack"></div></section>
+  <section class="card" aria-labelledby="h-del">${head('h-del', 'Delete your account', 'delete', 'Delete account…', 'Delete account')}
+    <p class="small muted">You'll see exactly what's deleted before you confirm.</p></section>`;
+  $('#tickets').innerHTML = tk.tickets.map((t) => `<details class="note"${t.state === 'replied' ? ' open' : ''}><summary><strong>${esc(t.subject)}</strong> <span class="chip ${t.state === 'replied' ? 'ok' : 'info'}">${t.state === 'replied' ? 'Replied' : t.state === 'done' ? 'Closed' : 'Waiting for a reply'}</span> <span class="muted small">${fmtDate(t.updated_at)}</span></summary>
+    ${t.messages.map((x) => `<p class="small"><strong>${esc(x.from)}</strong> · ${fmtDate(x.at)}<br>${esc(x.text).replace(/\n/g, '<br>')}</p>`).join('')}
+    ${t.state !== 'done' ? `<form class="stack" data-reply="${t.id}" novalidate><label class="small" for="r-${t.id}">Reply</label><textarea id="r-${t.id}" rows="2" maxlength="5000"></textarea><button type="submit" class="secondary">Send reply</button></form>` : ''}</details>`).join('');
+  $$('[data-reply]').forEach((f) => f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const text = f.querySelector('textarea').value.trim(); if (!text) return toast('Write a reply first.');
+    try { await api(`/api/support/${f.dataset.reply}/reply`, { method: 'POST', body: { text } }); toast('Sent.'); route(); } catch (e) { toast(e.message); }
+  });
+}
+const backToAccount = '<p><a href="#/account">← Your account</a></p>';
+const saveRow = (extra = '') => `<div class="row"><button type="submit">Save</button><a class="btn secondary" href="#/account">Cancel</a>${extra}</div>`;
+async function saveMe(body, done) {
+  try { await api('/api/me', { method: 'PUT', body }); toast(done); await refreshMe(); location.hash = '#/account'; } catch (e) { toast(e.message); }
+}
+async function viewAccountYou() {
+  const { member: m } = await api('/api/me');
+  main.innerHTML = `${backToAccount}<h1>Your name and devices</h1>
   <form id="acc" class="card stack" novalidate>
-    <h2>You</h2>
     <div class="field"><label for="fname">First name</label><input id="fname" value="${esc(m.first_name)}" maxlength="40" autocomplete="given-name"><p class="hint">Builders see your first name beside your recordings.</p></div>
     <fieldset class="field" style="border:0;padding:0"><legend><strong>What you can test on</strong></legend>
-      ${[['iphone', 'An iPhone with iOS 18 or later'], ['android', 'An Android phone'], ['laptop', 'A laptop with Chrome, Edge or Firefox']].map(([v, l]) => `<label class="check"><input type="checkbox" data-dev="${v}" ${m.devices.includes(v) ? 'checked' : ''}> ${l}</label>`).join('')}
+      ${DEVICE_LABELS.map(([v, l]) => `<label class="check"><input type="checkbox" data-dev="${v}" ${m.devices.includes(v) ? 'checked' : ''}> ${l}</label>`).join('')}
       <p class="hint">You only see tests you can take.</p></fieldset>
-    <h2>About you <span class="muted small">(all optional)</span></h2>
-    <p class="small">These help builders find testers like their users. They only change the order of your queue: you're never hidden from a test, and nobody can search members by them. A builder sees a short line of your answers beside your recording of their app. Clear any answer whenever you like.</p>
+    ${saveRow()}
+  </form>`;
+  $('#acc').onsubmit = (ev) => { ev.preventDefault(); saveMe({ first_name: $('#fname').value, devices: $$('[data-dev]:checked').map((c) => c.dataset.dev) }, 'Saved.'); };
+}
+async function viewAccountAbout() {
+  const p = (await api('/api/me')).profile || {}; const ints = new Set(p.interests || []);
+  const opt = (list, cur) => `<option value="">Prefer not to say</option>${list.map((x) => { const [v, l] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`; }).join('')}`;
+  main.innerHTML = `${backToAccount}<h1>About you</h1>
+  <form id="acc" class="card stack" novalidate>
+    <p class="small"><strong>Every answer is optional.</strong> They help builders find testers like their users. They only change the order of your queue: you're never hidden from a test, and nobody can search members by them. A builder sees a short line of your answers beside your recording of their app. Clear any answer whenever you like.</p>
     <div class="grid two">
       <div class="field"><label for="age">Age</label><select id="age">${opt(AGE_BANDS, p.age_band)}</select></div>
       <div class="field"><label for="region">Where you live</label><select id="region">${opt(REGIONS, p.region)}</select></div>
@@ -1401,55 +1446,39 @@ async function viewAccount() {
     <fieldset class="field" style="border:0;padding:0"><legend><strong>Interests</strong> <span class="muted small">(up to 5)</span></legend>
       <div class="row">${INTERESTS.map((x) => `<label class="check small" style="padding:4px 8px 4px 0"><input type="checkbox" data-int="${esc(x)}" ${ints.has(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('')}</div></fieldset>
     <fieldset class="field" style="border:0;padding:0"><legend><strong>You mostly…</strong></legend>
-      ${[['', 'Prefer not to say'], ['builds_apps', 'Build apps yourself'], ['regular_user', 'Use apps, rather than build them']].map(([v, l]) => `<label class="check"><input type="radio" name="builder" value="${v}" ${(p.builder || '') === v ? 'checked' : ''}> ${l}</label>`).join('')}</fieldset>
-    <div class="row"><button type="submit">Save</button><button type="button" class="link" id="clear">Clear all my answers</button></div>
-  </form>
-  <section class="card small"><h2>Membership</h2>
-    <p>${m.founding ? 'Founding member: £19.99 a year for as long as you renew without a break.' : m.plan === 'free' ? 'Free member: one app, and one test of it once you\'ve given one. <a href="#/more">See what full membership adds</a>.' : 'Full member.'}${m.membership_ends_at ? ` Your year runs until ${new Date(m.membership_ends_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.` : ''}</p>
-    <p>Signed in as ${esc(m.email)}. To change your email, write to <a href="mailto:hello@indyvibe.app">hello@indyvibe.app</a>.</p>
-    <p><a href="../terms.html">Terms</a> · <a href="../privacy.html">Privacy</a> · <a href="https://discord.gg/3UTNGKvmZ" target="_blank" rel="noopener">Members' chat on Discord</a></p></section>
-  <section class="card" aria-labelledby="h-help"><h2 id="h-help">Get help</h2>
-    <p class="small">Ask about swaps, recordings, credits or your membership, or tell us what to build next. We reply here and by email, usually within 2 working days.</p>
-    <div id="tickets" class="stack"></div>
-    <form id="help" class="stack" novalidate>
-      <div class="grid two"><div class="field"><label for="h-subj">Subject</label><input id="h-subj" maxlength="120"></div>
-      <div class="field"><label for="h-area">About</label><select id="h-area">${[['swaps', 'Swaps and matching'], ['recording', 'Recording a test'], ['credits', 'Credits'], ['account', 'My account'], ['payment', 'Payment or refund'], ['idea', 'An idea for the club'], ['other', 'Something else']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div></div>
-      <div class="field"><label for="h-text">Your message</label><textarea id="h-text" rows="4" maxlength="5000"></textarea>
-      <p class="hint">Don't include passwords or card numbers.</p></div>
-      <button type="submit" class="secondary">Send to Indy Vibe</button></form></section>
-  <section class="card small" aria-labelledby="h-del"><h2 id="h-del">Delete your account</h2>
-    <p>This deletes your profile, your apps and your open test requests (unused credits are released), and our copies of every recording you made. We tell the builders who had your recordings, so they can delete theirs. Your credit history and star ratings stay, with your name and email removed. Payment records stay with Stripe for 6 years, as the law requires.</p>
-    <p>Deleting your account doesn't refund your membership. To ask about a refund, write to <a href="mailto:hello@indyvibe.app">hello@indyvibe.app</a> first.</p>
-    <form id="del" class="stack" novalidate><div class="field"><label for="del-confirm">Type DELETE to confirm</label><input id="del-confirm" autocomplete="off" style="max-width:240px"></div>
-    <button type="submit" class="danger">Delete my account</button></form></section>`;
-  const tk = await api('/api/support');
-  $('#tickets').innerHTML = tk.tickets.map((t) => `<details class="note"${t.state === 'replied' ? ' open' : ''}><summary><strong>${esc(t.subject)}</strong> <span class="chip ${t.state === 'replied' ? 'ok' : 'info'}">${t.state === 'replied' ? 'Replied' : t.state === 'done' ? 'Closed' : 'Waiting for a reply'}</span> <span class="muted small">${fmtDate(t.updated_at)}</span></summary>
-    ${t.messages.map((x) => `<p class="small"><strong>${esc(x.from)}</strong> · ${fmtDate(x.at)}<br>${esc(x.text).replace(/\n/g, '<br>')}</p>`).join('')}
-    ${t.state !== 'done' ? `<form class="stack" data-reply="${t.id}" novalidate><label class="small" for="r-${t.id}">Reply</label><textarea id="r-${t.id}" rows="2" maxlength="5000"></textarea><button type="submit" class="secondary">Send reply</button></form>` : ''}</details>`).join('');
-  $$('[data-reply]').forEach((f) => f.onsubmit = async (ev) => {
+      ${[['', 'Prefer not to say'], ...BUILDER_LABELS].map(([v, l]) => `<label class="check"><input type="radio" name="builder" value="${v}" ${(p.builder || '') === v ? 'checked' : ''}> ${l}</label>`).join('')}</fieldset>
+    ${saveRow('<button type="button" class="link" id="clear">Clear all my answers</button>')}
+  </form>`;
+  $$('[data-int]').forEach((c) => c.onchange = () => { if ($$('[data-int]:checked').length > 5) { c.checked = false; toast('Pick up to 5.'); } });
+  $('#acc').onsubmit = (ev) => {
     ev.preventDefault();
-    const text = f.querySelector('textarea').value.trim(); if (!text) return toast('Write a reply first.');
-    try { await api(`/api/support/${f.dataset.reply}/reply`, { method: 'POST', body: { text } }); toast('Sent.'); route(); } catch (e) { toast(e.message); }
-  });
+    saveMe({ profile: { age_band: $('#age').value, region: $('#region').value, work: $('#work').value, new_apps: $('#newapps').value,
+      interests: $$('[data-int]:checked').map((c) => c.dataset.int), builder: $('input[name=builder]:checked')?.value || null } }, 'Saved.');
+  };
+  $('#clear').onclick = () => saveMe({ profile: { age_band: null, region: null, work: null, new_apps: null, interests: [], builder: null } }, 'Cleared.');
+}
+async function viewAccountHelp() {
+  main.innerHTML = `${backToAccount}<h1>Get help</h1>
+  <p class="muted">Ask about swaps, recordings, credits or your membership, or tell us what to build next. We reply on your Account page and by email, usually within 2 working days.</p>
+  <form id="help" class="card stack" novalidate>
+    <div class="grid two"><div class="field"><label for="h-subj">Subject</label><input id="h-subj" maxlength="120"></div>
+    <div class="field"><label for="h-area">About</label><select id="h-area">${[['swaps', 'Swaps and matching'], ['recording', 'Recording a test'], ['credits', 'Credits'], ['account', 'My account'], ['payment', 'Payment or refund'], ['idea', 'An idea for the club'], ['other', 'Something else']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div></div>
+    <div class="field"><label for="h-text">Your message</label><textarea id="h-text" rows="4" maxlength="5000"></textarea>
+    <p class="hint">Don't include passwords or card numbers.</p></div>
+    <div class="row"><button type="submit">Send to Indy Vibe</button><a class="btn secondary" href="#/account">Cancel</a></div></form>`;
   $('#help').onsubmit = async (ev) => {
     ev.preventDefault();
     try { await api('/api/support', { method: 'POST', body: { subject: $('#h-subj').value, area: $('#h-area').value, text: $('#h-text').value } });
-      toast("Sent. We'll reply here and by email."); route(); } catch (e) { toast(e.message); }
+      toast("Sent. We'll reply here and by email."); location.hash = '#/account'; } catch (e) { toast(e.message); }
   };
-  $$('[data-int]').forEach((c) => c.onchange = () => { if ($$('[data-int]:checked').length > 5) { c.checked = false; toast('Pick up to 5.'); } });
-  const save = async (profile) => {
-    const devices = $$('[data-dev]:checked').map((c) => c.dataset.dev);
-    await api('/api/me', { method: 'PUT', body: { first_name: $('#fname').value, devices, profile } });
-  };
-  $('#acc').onsubmit = async (ev) => {
-    ev.preventDefault();
-    try {
-      await save({ age_band: $('#age').value, region: $('#region').value, work: $('#work').value, new_apps: $('#newapps').value,
-        interests: $$('[data-int]:checked').map((c) => c.dataset.int), builder: $('input[name=builder]:checked')?.value || null });
-      toast('Saved.'); await refreshMe();
-    } catch (e) { toast(e.message); }
-  };
-  $('#clear').onclick = async () => { try { await save({ age_band: null, region: null, work: null, new_apps: null, interests: [], builder: null }); toast('Cleared.'); route(); } catch (e) { toast(e.message); } };
+}
+async function viewAccountDelete() {
+  main.innerHTML = `${backToAccount}<h1>Delete your account</h1>
+  <section class="card small">
+    <p>This deletes your profile, your apps and your open test requests (unused credits are released), and our copies of every recording you made. We tell the builders who had your recordings, so they can delete theirs. Your credit history and star ratings stay, with your name and email removed. Payment records stay with Stripe for 6 years, as the law requires.</p>
+    <p>Deleting your account doesn't refund your membership. To ask about a refund, write to <a href="mailto:hello@indyvibe.app">hello@indyvibe.app</a> first.</p>
+    <form id="del" class="stack" novalidate><div class="field"><label for="del-confirm">Type DELETE to confirm</label><input id="del-confirm" autocomplete="off" style="max-width:240px"></div>
+    <div class="row"><button type="submit" class="danger">Delete my account</button><a class="btn secondary" href="#/account">Keep my account</a></div></form></section>`;
   $('#del').onsubmit = async (ev) => {
     ev.preventDefault();
     if ($('#del-confirm').value !== 'DELETE') { toast('Type DELETE in capitals to confirm.'); $('#del-confirm').focus(); return; }

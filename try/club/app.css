@@ -157,3 +157,7 @@ input:disabled, textarea:disabled { background: var(--line); color: var(--muted)
 .card.five { border-color: var(--box-line); }
 #more { margin-top: 0; } #back-test { padding-left: 0; }
 .grid.settings { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.test-sec { margin: 32px 0; } .mine-acts { display: flex; flex-wrap: wrap; gap: 6px 20px; padding-top: 14px; } .mine-acts p { margin: 0; } .mine-acts .link { font-size: inherit; padding-left: 0; } .mine-acts form { flex: 1 1 100%; }
+@media (max-width: 560px) { .test-acts.take { flex-direction: row-reverse; justify-content: flex-end; } }
+.facts { margin: 12px 0 0; display: grid; gap: 10px; } .facts > div { display: grid; grid-template-columns: 150px 1fr; gap: 2px 16px; } .facts dt { color: var(--muted); } .facts dd { margin: 0; overflow-wrap: anywhere; } .facts + .note { margin-top: 16px; }
+@media (max-width: 560px) { .facts > div { grid-template-columns: 1fr; } }
