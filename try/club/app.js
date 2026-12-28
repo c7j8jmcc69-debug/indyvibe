@@ -88,6 +88,33 @@ async function api(path, opts = {}) {
   return data;
 }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3500); }
+// What's wrong goes beside the box, and stays until they change it. A toast is gone in a few seconds (owner, 28 Dec 2026).
+function fieldError(el, msg, focus = true) {
+  clearError(el); const id = `${el.id}-err`;
+  el.insertAdjacentHTML('afterend', `<p class="err" id="${id}" role="alert">${esc(msg)}</p>`);
+  el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', `${id} ${el.getAttribute('aria-describedby') || ''}`.trim());
+  const clear = () => { clearError(el); el.removeEventListener('input', clear); el.removeEventListener('change', clear); };
+  el.addEventListener('input', clear); el.addEventListener('change', clear);
+  if (focus) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'center' }); }
+}
+function clearError(el) {
+  const id = `${el.id}-err`; const p = document.getElementById(id); if (!p) return;
+  p.remove(); el.removeAttribute('aria-invalid');
+  const rest = (el.getAttribute('aria-describedby') || '').split(' ').filter((x) => x && x !== id).join(' ');
+  if (rest) el.setAttribute('aria-describedby', rest); else el.removeAttribute('aria-describedby');
+}
+// A vague task is caught before it's sent, with a clearer one to edit. It never stops them: they can keep theirs.
+function taskAdvice(box, input, d, { button, keep, later, settle, send }) {
+  const mine = input.value.trim(); const vague = d.why === 'vague';
+  box.innerHTML = `<div class="note" tabindex="-1"><p><strong>${vague ? 'That\'s a bit vague for testers' : 'Check your task'}</strong></p><p>${esc(d.problem)}</p>
+      ${d.suggestion ? `<p>How about this? Edit anything that isn't right.</p><p class="goal-try">${esc(d.suggestion)}</p>` : vague ? '<p>Name one thing to do or find out in your app. The examples above show how.</p>' : ''}
+      <div class="row">${d.suggestion ? '<button type="button" class="lime" data-use>Use this</button>' : ''}<button type="button" class="link" data-keep>${keep}</button></div>
+      <p class="hint">${vague ? later : 'If you keep yours, a person checks it before testers see it, usually within one working day.'}</p></div>`;
+  const put = (v) => { input.value = v; settle(v); input.dispatchEvent(new Event('input', { bubbles: true })); };
+  if (d.suggestion) $('[data-use]', box).onclick = () => { put(d.suggestion); box.innerHTML = `<p class="hint">Edit it if you like, then press ${button}.</p>`; input.focus(); };
+  $('[data-keep]', box).onclick = () => { put(mine); box.innerHTML = ''; send(); };
+  box.firstElementChild.focus({ preventScroll: true }); box.scrollIntoView({ block: 'center' });
+}
 function chip(status) {
   const map = {
     pending: ['warn', 'Being checked'], approved: ['ok', 'Approved'], rejected: ['bad', 'Not approved'],
@@ -143,7 +170,12 @@ async function smallerVideo(file, { bar, text, signal }) {
     return small || file;
   } catch { return file; } finally { flag.set(null); if (!signal.aborted) bar.style.width = '0%'; }
 }
+// While a recording isn't sent yet, leaving the page would lose it, so ask first (owner, 28 Dec 2026).
+let leaving = null; // { hash, msg }
+const mayLeave = () => !leaving || confirm(leaving.msg);
+window.addEventListener('beforeunload', (e) => { if (leaving) e.preventDefault(); });
 async function route() {
+  leaving = null;
   document.body.classList.remove('testing');
   if (cleanup) { try { await cleanup(); } catch { /* ignore */ } cleanup = null; }
   const hash = location.hash.split('?')[0] || '#/build';
@@ -168,8 +200,12 @@ async function route() {
   }
   location.hash = '#/build';
 }
-window.addEventListener('hashchange', route);
-$('#signout').addEventListener('click', async () => { if (preview.get()) { preview.set(null, '#/owner'); return; } await api('/api/auth/logout', { method: 'POST' }); state.me = null; $('#top').hidden = true; location.hash = '#/signin'; });
+window.addEventListener('hashchange', () => {
+  if (leaving && location.hash === leaving.hash) return;
+  if (!mayLeave()) { history.pushState(null, '', leaving.hash); return; } // they stay, and nothing on the page has changed
+  route();
+});
+$('#signout').addEventListener('click', async () => { if (!mayLeave()) return; leaving = null; if (preview.get()) { preview.set(null, '#/owner'); return; } await api('/api/auth/logout', { method: 'POST' }); state.me = null; $('#top').hidden = true; location.hash = '#/signin'; });
 
 // ---------- sign in ----------
 async function viewSignIn() {
@@ -470,7 +506,7 @@ async function viewBuild() {
   if (free && !live) adding(true);
   $('#add-app').onclick = () => { adding(true); $('#a-name').focus(); };
   if (free) $('#preview-app').onclick = () => {
-    const goal = $('#a-goal').value.trim(); if (!goal) { toast('Give testers one thing to do first.'); $('#a-goal').focus(); return; }
+    const goal = $('#a-goal').value.trim(); if (!goal) { fieldError($('#a-goal'), 'Give testers one thing to do first.'); return; }
     const name = $('#a-name').value.trim() || 'your app'; const kind = $('#a-platform'); previewTest({ name, about: `${kind.options[kind.selectedIndex].text} · about 15 minutes`, link: withHttps($('#a-link').value), script: freeScript(name, goal) });
   };
   $('#cancel-app').onclick = () => { adding(false); $('#add-app').focus(); };
@@ -486,30 +522,24 @@ async function viewBuild() {
     try { const x = await api(`/api/apps/${b.dataset.rmapp}`, { method: 'DELETE' }); toast(x.released ? `Removed. ${x.released} credit${x.released > 1 ? 's' : ''} returned.` : 'Removed.'); await refreshMe(); route(); }
     catch (e) { toast(e.message); }
   });
-  // A vague task is caught here, with a clearer one to edit, instead of by email later. It never stops them: they can add it as it is.
   let settled = ''; // the task they've already been told about, or the one we suggested: not checked again
-  const taskProblem = (d) => {
-    const box = $('#a-goal-check'); const note = $('#a-goal').value.trim();
-    box.innerHTML = `<div class="note" tabindex="-1"><p><strong>${d.why === 'vague' ? 'That\'s a bit vague for testers' : 'Check your task'}</strong></p><p>${esc(d.problem)}</p>
-      ${d.suggestion ? `<p>How about this? Edit anything that isn't right.</p><p class="goal-try">${esc(d.suggestion)}</p>` : d.why === 'vague' ? '<p>Name one thing to do or find out in your app. The examples above show how.</p>' : ''}
-      <div class="row">${d.suggestion ? '<button type="button" class="lime" id="goal-use">Use this</button>' : ''}<button type="button" class="link" id="goal-keep">Add it as it is</button></div>
-      <p class="hint">${d.why === 'vague' ? 'Keeping yours won\'t hold your app up, but a clear task gets you a more useful test.' : 'If you keep yours, a person checks it before testers see your app, usually within one working day.'}</p></div>`;
-    if (d.suggestion) $('#goal-use').onclick = () => { $('#a-goal').value = d.suggestion; settled = d.suggestion; box.innerHTML = '<p class="hint">Edit it if you like, then press Add app.</p>'; $('#a-goal').focus(); };
-    $('#goal-keep').onclick = () => { settled = note; $('#a-goal').value = note; $('#app-form').requestSubmit(); };
-    box.firstElementChild.focus({ preventScroll: true }); box.scrollIntoView({ block: 'center' });
-  };
   $('#app-form').onsubmit = async (ev) => {
     ev.preventDefault(); const go = $('#app-form button[type=submit]'); if (go.disabled) return;
     $('#a-link').value = withHttps($('#a-link').value);
     const missing = [!$('#a-name').value.trim() && ['a-name', 'Give your app a name.'], !$('#a-cat').value && ['a-cat', 'Choose a category: it decides who tests your app.'],
       !/^https:\/\/\S+/.test($('#a-link').value.trim()) && ['a-link', 'Add a link that starts with https://.'], !$('#a-goal').value.trim() && ['a-goal', 'Give testers one thing to do.']].filter(Boolean);
-    if (missing.length) { toast(missing[0][1]); $(`#${missing[0][0]}`).focus(); return; }
+    ['a-name', 'a-cat', 'a-link', 'a-goal'].forEach((id) => clearError($(`#${id}`)));
+    if (missing.length) { missing.reverse().forEach(([id, msg], i) => fieldError($(`#${id}`), msg, i === missing.length - 1)); return; } // all of them at once, starting at the first
     const goal = $('#a-goal').value.trim(); go.disabled = true; go.textContent = 'Checking…'; $('#a-goal-check').innerHTML = '';
     try {
       if (goal !== settled && !state.me.is_owner) {
         const d = await api('/api/apps/check-task', { method: 'POST', body: { name: $('#a-name').value, category: $('#a-cat').value, tagline: $('#a-line').value, link: $('#a-link').value, goal } }).catch(() => ({ ok: true }));
         if (!$('#app-form')) return; // they've left the page
-        if (!d.ok) { taskProblem(d); return; }
+        if (!d.ok) {
+          taskAdvice($('#a-goal-check'), $('#a-goal'), d, { button: 'Add app', keep: 'Add it as it is', later: 'Keeping yours won\'t hold your app up, but a clear task gets you a more useful test.',
+            settle: (v) => { settled = v; }, send: () => $('#app-form').requestSubmit() });
+          return;
+        }
       }
       const { app } = await api('/api/apps', { method: 'POST', body: { name: $('#a-name').value, platform: $('#a-platform').value.replace('proto_', ''), prototype: $('#a-platform').value.startsWith('proto_'), category: $('#a-cat').value, link: $('#a-link').value, tagline: $('#a-line').value, goal: $('#a-goal').value } });
       const logo = $('#a-logo').files[0]; let logoError = '';
@@ -517,7 +547,8 @@ async function viewBuild() {
       if (free) { toast(`Added.${logoError}`); window.scrollTo(0, 0); route(); return; }
       toast((app.status === 'pending' ? 'Added. Indy Vibe checks it before testers see it.' : 'Added.') + logoError);
       location.hash = `#/new?app=${app.id}`;
-    } catch (e) { toast(e.message); } finally { go.disabled = false; go.textContent = 'Add app'; }
+      // Name, kind and category are always there by now, so a bad_app answer is about the link.
+    } catch (e) { if (e.code === 'bad_app') fieldError($('#a-link'), e.message); else toast(e.message); } finally { go.disabled = false; go.textContent = 'Add app'; }
   };
 }
 
@@ -552,15 +583,15 @@ async function viewEditApp(_m, params) {
   $('#edit-form').onsubmit = async (ev) => {
     ev.preventDefault(); const go = $('#edit-form [type=submit]'); if (go.disabled) return;
     const now = { name: $('#e-name').value.trim(), category: $('#e-cat').value, link: withHttps(link.value) };
-    if (!now.name) { toast('Give your app a name.'); $('#e-name').focus(); return; }
-    if (now.link !== a.link && !/^https:\/\/\S+/.test(now.link)) { toast('Add a link that starts with https://.'); link.focus(); return; }
+    if (!now.name) { fieldError($('#e-name'), 'Give your app a name.'); return; }
+    if (now.link !== a.link && !/^https:\/\/\S+/.test(now.link)) { fieldError(link, 'Add a link that starts with https://.'); return; }
     const changed = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== a[k]));
     go.disabled = true;
     try {
       const { app } = await api(`/api/apps/${a.id}`, { method: 'PUT', body: { ...changed, tagline: $('#e-line').value, ...($('#e-goal') ? { goal: $('#e-goal').value } : {}) } });
       const file = $('#e-logo').files[0]; if (file) await sendLogo(file, a.id);
       toast(app.status === 'pending' && a.status === 'approved' ? 'Saved. We\'re checking your new link before testers see it.' : 'Saved.'); location.hash = '#/build';
-    } catch (e) { toast(e.message); go.disabled = false; }
+    } catch (e) { if (e.code === 'bad_app') fieldError(link, e.message); else toast(e.message); go.disabled = false; }
   };
 }
 
@@ -676,7 +707,9 @@ async function viewNewTest(_m, params) {
   let key = again ? 'again' : 'main'; let mine = again ? '' : app.goal || ''; // the task they gave with the app, or have typed here
   let s = start(key, mine); let price = again?.price || '';
   // Most tests only need the first page. Everything else is on a second one, which the browser's Back button leaves too (owner, 28 Dec 2026).
-  let custom = false; let redraw = () => {}; let form = null; let focusNext = '';
+  let custom = false; let redraw = () => {}; let form = null; let wrongNext = null;
+  // Tasks they've already had advice on, or have already sent, aren't checked again.
+  const settled = new Set([app.goal, again && again.tasks[again.goalAt].goal].filter(Boolean).map((x) => x.trim()));
   const render = () => {
     const most = state.me.is_owner ? 5 : Math.min(5, Math.max(0, state.balance || 0)); // only as many testers as they can pay for
     const cost = Math.max(1, Math.min(most, Number($('#slots')?.value || 1))); const minutes = Number($('#minutes')?.value || again?.minutes || 15);
@@ -694,7 +727,7 @@ async function viewNewTest(_m, params) {
       <div class="field"><label for="goal${at}">Give testers one thing to do</label>
         <div class="hint goal-h" id="goal-h"><p>Say what they need, with made-up details, and when to stop.</p><p class="goal-eg"><strong>For example:</strong> "${esc(GOAL_EXAMPLES[app.category] || GOAL_EXAMPLE)}"</p></div>
         <details class="small more-examples"><summary>See good and bad examples</summary>${[VAGUE_EXAMPLE, ...EXAMPLES].map(examplePair).join('')}</details>
-        <textarea id="goal${at}" data-goal="${at}" maxlength="400" rows="3" aria-describedby="goal-h">${esc(s.tasks[at].goal)}</textarea></div>
+        <textarea id="goal${at}" data-goal="${at}" maxlength="400" rows="3" aria-describedby="goal-h">${esc(s.tasks[at].goal)}</textarea><div id="goal-check" aria-live="polite"></div></div>
       <div class="field"><label for="price">Your price (optional)</label><input id="price" maxlength="40" autocomplete="off" value="${esc(price)}" placeholder="£4.99 a month" aria-describedby="price-h">
         <p class="hint" id="price-h">We ask if they'd pay it, after they've said what they'd expect to pay. Leave it empty if your app is free.</p></div>
       <div class="plan small"><p><strong>The whole test, in order</strong> <span class="muted">${key === 'again' ? 'Copied from your earlier test.' : key === 'blank' ? '' : 'We\'ve filled in the rest. You can leave it as it is.'}</span></p>
@@ -742,9 +775,9 @@ async function viewNewTest(_m, params) {
       const w = scriptWarningsLocal(s);
       $('#warn').innerHTML = w.length ? `<div class="note small"><strong>Check before you send:</strong><ul>${w.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
     };
-    const fix = (msg, id) => { toast(msg); const there = !!$(id).closest('#more'); if (there !== custom) { if (!there) { focusNext = id; history.back(); return; } openCustom(); } $(id).focus(); };
+    const fix = (msg, id) => { const there = !!$(id).closest('#more'); if (there !== custom) { if (!there) { wrongNext = [msg, id]; history.back(); return; } openCustom(); } fieldError($(id), msg); };
     const openCustom = () => { sync(); history.pushState({ custom: true }, ''); custom = true; render(); window.scrollTo(0, 0); main.focus({ preventScroll: true }); };
-    redraw = (on) => { sync(); custom = on; render(); if (on) window.scrollTo(0, 0); else { $(focusNext || '#customise').focus(); focusNext = ''; } };
+    redraw = (on) => { sync(); custom = on; render(); if (on) window.scrollTo(0, 0); else if (wrongNext) { const [msg, id] = wrongNext; wrongNext = null; fieldError($(id), msg); } else $('#customise').focus(); };
     form = $('#tf');
     const problem = () => { // the first thing that would stop it being sent, and where to put it right
       const gap = s.tasks.findIndex((t) => /\[.*\]/.test(t.goal));
@@ -763,13 +796,25 @@ async function viewNewTest(_m, params) {
       previewTest({ name: app.name, about: `${app.platform_label} · about ${$('#minutes').value} minutes`, link: app.link, script: s }); };
     $('#tf').onsubmit = async (ev) => {
       ev.preventDefault(); if (custom) return; // Enter in a box on the second page mustn't send it
+      const f = ev.target; const go = $('button[type=submit]', f); if (go.disabled) return;
       sync(); const wrong = problem(); if (wrong) { fix(...wrong); return; }
+      const goal = s.tasks[at].goal.trim(); const label = go.textContent; go.disabled = true; $('#goal-check').innerHTML = '';
       try {
+        if (!settled.has(goal) && !state.me.is_owner) {
+          go.textContent = 'Checking…';
+          const d = await api('/api/apps/check-task', { method: 'POST', body: { name: app.name, category: app.category, tagline: app.tagline || '', link: app.link, goal } }).catch(() => ({ ok: true }));
+          if (!f.isConnected) return; // they've left the page, or changed something: nothing is sent
+          if (!d.ok) {
+            taskAdvice($('#goal-check'), $(`#goal${at}`), d, { button: label, keep: 'Send it as it is', later: 'You can keep yours, but a clear task gets you a more useful test for your credit.',
+              settle: (v) => settled.add(v.trim()), send: () => f.requestSubmit() });
+            return;
+          }
+        }
         const script = { intro: s.intro, tasks: s.tasks.filter((t) => t.goal.trim()).map(({ goal, ask_ease }) => ({ goal, ask_ease })), final_question: s.final_question, value_question: s.value_question };
         const d = await api('/api/requests', { method: 'POST', body: { app_id: app.id, slots: Number($('#slots').value), minutes: Number($('#minutes').value), best_if: s.best_if, script } });
         toast(d.owner_check ? 'Sent. We check it before testers see it: usually a few minutes, or up to one working day if a person needs to look.' : d.app_pending ? 'Saved. Testers see it once Indy Vibe approves the app.' : 'Your test is in the queue. We\'ll email you when a recording is ready.');
         location.hash = `#/request/${d.request.id}`;
-      } catch (e) { toast(e.message); }
+      } catch (e) { toast(e.message); } finally { go.disabled = false; go.textContent = label; }
     };
   };
   if (history.state?.custom) history.replaceState(null, ''); // reloaded on the second page: what was typed has gone, so start on the first
@@ -794,7 +839,11 @@ async function viewResults(m) {
   const d = await api(`/api/requests/${m[1]}`);
   const { request: r, app } = d;
   const tasks = r.script.tasks || [];
-  const ready = d.assignments.filter((a) => a.recording && ['delivered', 'rated'].includes(a.status));
+  // One recording at a time, starting with the first they haven't watched. The rest are a press away (owner, 28 Dec 2026).
+  const isNew = (a) => !a.rating && !a.practice;
+  const ready = d.assignments.filter((a) => a.recording && ['delivered', 'rated'].includes(a.status)).sort((a, b) => isNew(b) - isNew(a));
+  const stuckOn = (a) => a.recording.markers.some((x) => x.kind === 'stuck'); const fresh = ready.filter(isNew).length;
+  const compare = ready.length > 1 ? easeAcross(tasks, ready) : '';
   const wait = !ready.length && !app.resting && !state.me.is_owner && ['open', 'pending_review'].includes(r.status);
   const reuse = r.mine !== false && !isFree() && ['approved', 'pending'].includes(app.status); // their own test, of an app they still have
   const held = app.resting ? 'Testing is paused. Resume it from Your apps to use this as a template.' : app.status === 'pending' && r.status !== 'cancelled' ? 'You can use this as a template once we\'ve finished checking your app.' : '';
@@ -804,17 +853,26 @@ async function viewResults(m) {
   <p class="test-name">${esc(testName(r))}</p>
   <p class="muted">${esc(app.platform_label)} · ${testerCount(r)} · asked ${fmtDate(r.created_at)}${r.best_if ? ` · best if the tester ${esc(r.best_if)}` : ''}</p>
   ${r.status === 'pending_review' ? '<p class="note small">We check a member\'s first test, and any wording that might put testers at risk, before testers see it. It usually takes a few minutes, or up to one working day if a person needs to look.</p>' : ''}
-  ${ready.length > 1 ? `<section class="card"><h2>Across ${ready.length} testers</h2>${summaryTable(tasks, ready)}</section>` : ''}
   ${d.assignments.length ? '' : `<div class="card empty">No tester yet. ${app.resting ? 'Testing is paused, so new testers can\'t see it. Resume it from Your apps.' : r.first_test && !r.owner_backs ? 'We can\'t promise when a member will take it, but we\'ll email you when your test is ready.' : 'We\'ll email you when a recording is ready.'} ${app.status === 'pending' ? 'Indy Vibe is still checking your app.' : ''}</div>`}
   ${wait ? '<div id="next-step"></div>' : ''}
-  ${[...ready, ...d.assignments.filter((a) => !ready.includes(a))].map((a) => resultCard(a, tasks, r.script, r.owner_backs)).join('')}
+  ${fresh ? '' : compare}
+  ${ready.length > 1 ? `<section class="card pick" aria-labelledby="pick-h"><h2 id="pick-h">${ready.length} recordings${fresh ? `, ${fresh} to watch` : ''}</h2>
+    <div class="row" role="group" aria-labelledby="pick-h">${ready.map((a, i) => `<button type="button" class="secondary" data-pick="${a.id}" aria-pressed="${!i}"><strong>${esc(a.tester_name)}</strong> <span class="small">${isNew(a) ? 'New' : a.rating ? `${a.rating.stars} star${a.rating.stars > 1 ? 's' : ''}` : ''}${stuckOn(a) ? ' · got stuck' : ''}</span></button>`).join('')}</div></section>` : ''}
+  ${ready.map((a, i) => resultCard(a, tasks, r.script, r.owner_backs, i > 0)).join('')}
+  ${fresh ? compare : ''}
+  ${d.assignments.filter((a) => !ready.includes(a)).map((a) => resultCard(a, tasks, r.script, r.owner_backs)).join('')}
   ${ready.length ? fiveCard(app.tests_done, app) : ''}
   <section class="card stack"><details><summary><strong>Your test script</strong></summary><p>${esc(r.script.intro)}</p><ol>${tasks.map((t) => `<li>${esc(t.goal)}</li>`).join('')}</ol>
   <p><strong>Last question:</strong> ${esc(r.script.final_question)}</p>${r.script.value_question ? `<p><strong>Would they pay:</strong> ${esc(r.script.value_question)}</p>` : ''}</details>
   <div class="row"><button type="button" class="secondary" id="preview-test">Preview the test</button>${reuse ? (held ? '<button type="button" class="secondary" disabled aria-describedby="reuse-h">Use as a template</button>' : `<a class="btn secondary" href="#/new?app=${app.id}&from=${r.id}" aria-describedby="reuse-h">Use as a template</a>`) : ''}</div>
   ${reuse ? `<p class="hint" id="reuse-h">${held || 'Use as a template starts a new test with all of this filled in. You can change it before you send it.'}</p>` : ''}</section>`;
   $('#preview-test').onclick = () => previewTest({ name: app.name, about: `${app.platform_label} · about ${r.minutes} minutes`, link: app.link, script: r.script, sent: true });
-  for (const a of d.assignments) if (a.recording && ['delivered', 'rated'].includes(a.status)) wirePlayer(a, tasks);
+  for (const a of ready) wirePlayer(a, tasks);
+  const picks = $$('[data-pick]');
+  picks.forEach((b) => b.onclick = () => {
+    picks.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    ready.forEach((a) => { const on = a.id === b.dataset.pick; const v = $(`#v-${a.id}`); $(`#res-${a.id}`).hidden = !on; if (on) v.preload = 'metadata'; else v.pause(); });
+  });
   if (wait) nextStep($('#next-step'));
   const stop = $('#stop-test');
   if (stop) stop.onclick = async () => {
@@ -829,13 +887,15 @@ async function blockDialog(assignmentId, name) {
   try { await api('/api/blocks', { method: 'POST', body: { assignment_id: assignmentId } }); toast(`Done. You won't be matched with ${name} again.`); }
   catch (e) { toast(e.message); }
 }
-function summaryTable(tasks, ready) {
-  return `<table><thead><tr><th>Task</th>${ready.map((a) => `<th>${esc(a.tester_name)}</th>`).join('')}</tr></thead><tbody>
-    ${tasks.map((t, i) => `<tr><td>${i + 1}. ${esc(t.goal)}</td>${ready.map((a) => {
-      const mk = a.recording.markers; const e = easeOf(mk, i + 1); const stuck = mk.some((x) => x.task === i + 1 && x.kind === 'stuck');
-      return `<td>${e ? `${e} of 5` : '—'}${stuck ? ' <span class="chip bad">got stuck</span>' : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
+// How easy each task was, for every tester. Only tasks where we asked, or someone got stuck: the rest would be empty.
+function easeAcross(tasks, ready) {
+  const rows = tasks.map((t, i) => [t, i, ready.map((a) => { const mk = a.recording.markers; const e = easeOf(mk, i + 1); const stuck = mk.some((x) => x.task === i + 1 && x.kind === 'stuck');
+    return e || stuck ? `<li class="chip ${stuck || (e && e <= 2) ? 'bad' : e >= 4 ? 'ok' : 'info'}">${esc(a.tester_name)}: ${[e && `${e} of 5`, stuck && 'got stuck'].filter(Boolean).join(', ')}</li>` : ''; }).join('')]).filter(([, , x]) => x);
+  if (!rows.length) return '';
+  return `<section class="card"><h2>How easy it was, across ${ready.length} testers</h2><p class="small muted">5 is very easy, 1 is very hard.${rows.length < tasks.length ? ' Tasks where we didn\'t ask are left out.' : ''}</p>
+    <ul class="ease">${rows.map(([t, i, x]) => `<li><p>${i + 1}. ${esc(t.goal)}</p><ul class="row">${x}</ul></li>`).join('')}</ul></section>`;
 }
-function resultCard(a, tasks, script, r1) { // r1: a free first test the owner replaces if it's poor
+function resultCard(a, tasks, script, r1, folded = false) { // r1: a free first test the owner replaces if it's poor
   if (!a.recording || !['delivered', 'rated'].includes(a.status)) {
     return `<section class="card"><div class="row spread"><h2>${esc(a.tester_name)}</h2>${chip(a.status)}</div>
       <p class="muted small">Took the test ${fmtDate(a.claimed_at)}. ${a.status === 'in_review' ? 'Indy Vibe is giving the recording a quick check before you see it.' : ['released', 'discarded', 'expired'].includes(a.status) ? 'They gave it back, so it\'s open for someone else.' : 'They have 5 days to send it.'}</p></section>`;
@@ -843,11 +903,11 @@ function resultCard(a, tasks, script, r1) { // r1: a free first test the owner r
   const rec = a.recording; const mk = rec.markers;
   const stuck = mk.filter((x) => x.kind === 'stuck');
   const ans = rec.answers || {};
-  return `<section class="card" id="res-${a.id}" aria-labelledby="h-${a.id}">
+  return `<section class="card" id="res-${a.id}" aria-labelledby="h-${a.id}" ${folded ? 'hidden' : ''}>
     <div class="row spread"><h2 id="h-${a.id}">${esc(a.tester_name)}'s test</h2>${chip(a.status)}</div>
     ${a.tester_about ? `<p class="small">About ${esc(a.tester_name)}: ${esc(a.tester_about)}</p>` : ''}
     <p class="small muted">${fmtTime(rec.duration_ms)} long · recorded ${rec.path === 'ios' ? 'on iPhone' : rec.path === 'browser' ? 'in the browser' : 'and uploaded'}${deviceLabel(rec.device_info) && !(rec.path === 'ios' && deviceLabel(rec.device_info) === 'iPhone') ? ` (${esc(deviceLabel(rec.device_info))})` : ''} · ${stuck.length ? `<strong>got stuck ${stuck.length} time${stuck.length > 1 ? 's' : ''}</strong>` : 'never pressed "I\'m stuck"'}</p>
-    <video id="v-${a.id}" controls playsinline preload="metadata" src="sample-test.mp4"></video>
+    <video id="v-${a.id}" controls playsinline preload="${folded ? 'none' : 'metadata'}" src="sample-test.mp4"></video>
     <div class="timeline" id="tl-${a.id}" aria-label="Tasks on the timeline"></div>
     <p class="hint">Each block is a task. Red lines are where they pressed "I'm stuck". Select one to jump there.</p>
     <table><thead><tr><th>Task</th><th>How easy</th><th>Jump to</th></tr></thead><tbody>
@@ -905,10 +965,10 @@ function wirePlayer(a, tasks) {
     });
     f.onsubmit = async (ev) => {
       ev.preventDefault();
-      if (stars < 3 && !$('select', f).value) { toast('Choose what went wrong first.'); $('select', f).focus(); return; }
+      if (stars < 3 && !$('select', f).value) { fieldError($('select', f), 'Choose what went wrong first.'); return; }
       const note = [stars < 3 ? `Problem: ${$('select', f).value}.` : '', $('[data-note]', f).value].filter(Boolean).join(' ');
       try { const r = await api(`/api/assignments/${a.id}/rating`, { method: 'POST', body: { stars, will_change: $('[data-change]', f).checked, note } });
-        toast(r.credited ? `Thanks. ${a.tester_name} earned 1 credit.` : r.replaced ? 'Thanks. Christian will record you a new test.' : r.reopened ? 'Thanks. We\'ve reopened your test for another tester, free.' : 'Thanks, your rating is saved.'); route(); }
+        toast(r.credited ? `Thanks. ${a.tester_name} earned 1 credit.` : r.replaced ? 'Thanks. Christian will record you a new test.' : r.reopened ? 'Thanks. We\'ve reopened your test for another tester, free.' : 'Thanks, your rating is saved.'); await route(); $('.pick')?.scrollIntoView({ block: 'start' }); } // up to the next one to watch
       catch (e) { toast(e.message); }
     };
   }
@@ -934,7 +994,7 @@ async function viewQueue() {
   // Each test is a card of its own, like Your apps: the title bar says which app and what it earns, the body what to do (owner, 28 Dec 2026).
   const card = (i) => `<li class="app-row record"><div class="app-head"><div class="with-icon">${appIcon(i.app)}<div><strong>${esc(i.app.name)}</strong>${tagline(i.app)}<br>
     <span class="small muted">${esc(i.app.platform_label)} · ${esc(i.app.category)} · about ${i.minutes} minutes · ${i.task_count} task${i.task_count === 1 ? '' : 's'}${i.house ? ' · Indy Vibe\'s own app: up to 2 credits a month' : ''}</span></div></div><div class="app-acts">${i.best_fit ? '<span class="chip info">Good fit for you</span>' : ''}<span class="chip ok">Earn 1 credit</span></div></div>
-    <div class="row spread test-row"><span class="small">${esc(i.intro)}</span><span class="row test-acts take"><button class="link small" data-report-app="${i.request_id}" aria-label="Report ${esc(i.app.name)}">Report</button><button data-claim="${i.request_id}" aria-label="Take this test: ${esc(i.app.name)}" ${cur ? 'disabled' : ''}>Take this test</button></span></div></li>`;
+    <div class="row spread test-row"><span class="small">${i.task ? `<strong>Your main task:</strong> ${esc(i.task)}${i.intro && i.intro !== TEMPLATES.main.intro ? `<br><span class="muted">${esc(i.intro)}</span>` : ''}` : esc(i.intro)}</span><span class="row test-acts take"><button class="link small" data-report-app="${i.request_id}" aria-label="Report ${esc(i.app.name)}">Report</button><button data-claim="${i.request_id}" aria-label="Take this test: ${esc(i.app.name)}" ${cur ? 'disabled' : ''}>Take this test</button></span></div></li>`;
   // The device they're holding comes first, then their own tests, then their other devices.
   const here = deviceOf(navigator.userAgent, HANDHELD);
   const section = ([d, title, name, tick, items]) => `<section class="test-sec"><h2>${title}</h2>${items.length ? `<ul class="records">${items.map(card).join('')}</ul>`
@@ -962,7 +1022,7 @@ async function viewQueue() {
       : t.recording?.deleted ? '' : `<p class="small"><button class="link" data-appeal="${t.id}">This rating isn't fair: ask Indy Vibe to look</button></p>`) : ''}
     ${['delivered', 'rated'].includes(t.status) ? `<p class="small"><button class="link" data-block="${t.id}" data-name="this builder">Don't match me with this builder again</button></p>` : ''}
     ${t.recording && t.recording.status === 'complete' && !t.recording.deleted ? `<p class="small"><button class="link" data-delrec="${t.recording.id}" data-appeal-open="${t.rating?.appeal_status === 'open' ? 1 : ''}">Delete my recording</button></p>` : t.recording?.deleted ? '<p class="small muted">Recording deleted.</p>' : ''}`.trim();
-    return `<li class="app-row record${body ? '' : ' bare'}"><div class="app-head"><div class="with-icon">${appIcon(t.app)}<div><strong>${esc(t.app.name)}</strong><br><span class="small muted">Taken ${fmtDate(t.claimed_at)}</span></div></div><div class="app-acts">${t.rating ? `<span class="chip ${t.rating.stars >= 3 ? 'ok' : 'bad'}">${t.rating.source === 'auto_7_days' ? 'Not rated in 7 days: credit earned' : `${t.rating.stars} star${t.rating.stars > 1 ? 's' : ''}`}</span>` : chip(t.status)}</div></div>${body ? `<div class="mine-acts">${body}</div>` : ''}</li>`; }).join('')}</ul>`;
+    return `<li class="app-row record${body || t.rating?.note ? '' : ' bare'}"><div class="app-head"><div class="with-icon">${appIcon(t.app)}<div><strong>${esc(t.app.name)}</strong><br><span class="small muted">Taken ${fmtDate(t.claimed_at)}</span></div></div><div class="app-acts">${t.rating ? `<span class="chip ${t.rating.stars >= 3 ? 'ok' : 'bad'}">${t.rating.source === 'auto_7_days' ? 'Not rated in 7 days: credit earned' : `${t.rating.stars} star${t.rating.stars > 1 ? 's' : ''}`}</span>` : chip(t.status)}</div></div>${body || t.rating?.note ? `<div class="mine-body">${t.rating?.note ? `<p class="small"><strong>The builder said:</strong> "${esc(t.rating.note)}"</p>` : ''}${body ? `<div class="mine-acts">${body}</div>` : ''}</div>` : ''}</li>`; }).join('')}</ul>`;
   $$('[data-delrec]').forEach((b) => b.onclick = async () => {
     if (!confirm(b.dataset.appealOpen ? 'Your appeal is still open. Without the recording Indy Vibe can\'t check it, so the rating will stand. Delete it anyway? This can\'t be undone.' : 'Delete this recording for good? The builder can no longer watch it, and it can\'t be undone. Any credit you earned stays. If the builder hasn\'t watched it yet, the test no longer counts and earns no credit.')) return;
     try { await api(`/api/recordings/${b.dataset.delrec}`, { method: 'DELETE' }); toast('Recording deleted.'); route(); } catch (e) { toast(e.message); }
@@ -1091,7 +1151,7 @@ async function viewDoTest(m, params) {
   };
   const phoneUpload = () => {
     main.innerHTML = `<p><button class="link" id="back">← Record again</button></p>${step(2)}<h1>Upload your recording</h1>
-    <section class="card stack"><p>Tap the box below, then choose your screen recording${onAndroid ? '' : ' from your photo library'}. While it uploads, you can answer the last few questions.</p>${uploadBox}</section>`;
+    <section class="card stack"><p>Tap the button below, then choose your screen recording${onAndroid ? '' : ' from your photo library'}. While it uploads, you can answer the last few questions.</p>${uploadBox}</section>`;
     $('#back').onclick = () => { if (confirm('Go back and record again from task 1?')) go({ where: 'record', marks: [] }); }; wireUpload();
   };
   // The taps are timed from "I'm recording", a few seconds after the video starts. Line them up from the end, and if the video
@@ -1136,7 +1196,7 @@ async function viewDoTest(m, params) {
         <li>Never type a password you use anywhere else.</li>
         <li>If something feels wrong, stop and report it.</li></ul></div>
       ${isLaptopTest && !browserOk ? `<p class="note"><strong>This test needs a laptop.</strong> ${HANDHELD ? 'Phones and tablets can\'t record it here. Open club.indyvibe.app on your laptop and sign in: this test is waiting for you there.' : 'This browser can\'t record a window. Use Chrome, Edge, Firefox or Safari on a laptop, or record with your computer\'s own recorder and upload the file below.'}</p>` : isLaptopTest ? `
-      <div><label class="check"><input type="checkbox" class="bc"> <span>Open the app in a new window: <a href="${esc(a.app.link)}" target="_blank" rel="noopener noreferrer">${esc(a.app.link)}</a></span></label>
+      <div><label class="check"><input type="checkbox" class="bc"> <span>Open the app in a new window: <a href="${esc(a.app.link)}" target="_blank" rel="noopener noreferrer">${esc(a.app.link)}</a>${window.documentPictureInPicture ? '' : '. Put it beside this window, so you can see your tasks while you record.'}</span></label>
       <label class="check"><input type="checkbox" class="bc"> <span>Hide anything private, such as email and messages, and turn on Do Not Disturb.</span></label>
       <label class="check"><input type="checkbox" class="bc"> <span>If the builder included a test login, use it. If not, use made-up details. Never your own.</span></label></div>
       <div class="row"><button type="button" class="secondary" id="mic">Check my microphone</button><span id="mic-state" class="small" aria-live="polite">Press it, then say your name out loud.</span></div>
@@ -1201,8 +1261,10 @@ async function viewDoTest(m, params) {
     const uploader = new IV.PartUploader(recording_id, part_size, (sent) => { const s = $('#sent'); if (s) s.textContent = mb(sent); });
     rec.start(uploader);
     rec.mark('task_start', 1);
+    leaving = { hash: location.hash, msg: 'Stop recording and leave this page? The recording will be lost.' };
+    document.body.classList.add('testing'); // no menu to press by mistake
     main.innerHTML = `${step(1)}<div class="card stack"><div class="row"><span class="rec-dot" aria-hidden="true"></span><strong>Recording</strong> <span id="clock">0:00</span> <span class="small muted">Saved so far: <span id="sent">0 MB</span>, private until you send it</span></div>
-      <p>Switch to the app's window and work through the tasks, talking all the time. The task guide ${window.documentPictureInPicture ? 'floats above your other windows' : 'is below'}.</p>
+      <p>Switch to the app's window and work through the tasks, talking all the time. ${window.documentPictureInPicture ? 'Your tasks float above your other windows.' : 'Keep this window beside it, so you can see your tasks.'}</p>
       <div class="meter" aria-hidden="true"><i id="lvl"></i></div><p id="silence" class="note small" hidden role="alert">We can't hear you. Keep talking: say what you're looking for and what you expect.</p>
       <p id="resized" class="note bad small" hidden role="alert">The shared window changed size. Put it back to how it was, or the rest of the video may not play.</p>
       <p class="small muted">Keep the app's window the same size while you record.</p>
@@ -1212,10 +1274,13 @@ async function viewDoTest(m, params) {
       const t = tasks[current - 1];
       root.innerHTML = (a.on_hold && root !== $('#guide-home') ? heldNote(a) : '') + (t ? `<p class="small muted" style="margin:0">Task ${current} of ${tasks.length}</p>${current === 1 ? `<p class="small" style="margin:.4em 0 0">${esc(a.script.intro)}</p>` : ''}<h3 style="margin:.2em 0 .4em">${esc(t.goal)}</h3><p class="small" style="margin:0 0 .8em">Read the task out loud first, then keep talking as you do it.</p>
         <div id="ease" hidden><p class="small" style="margin:0 0 6px">How easy was that?</p><div class="row" role="group" aria-label="How easy, 1 to 5">${[1, 2, 3, 4, 5].map((n) => `<button data-e="${n}" class="secondary" style="padding:6px 12px">${n}</button>`).join('')}</div><p class="hint">1 is very hard, 5 is very easy</p></div>
-        <div class="row" id="gbtns"><button id="done">Done, next task</button><button class="secondary" id="stuck">I'm stuck</button></div>
-        <p class="hint" id="stuck-note" hidden role="status">Noted for the builder. Say out loud what you expected. Keep trying, or press "Done, next task" to move on.</p>`
-        : '<h3>All tasks done</h3><p class="small">Answer the last question out loud, then stop the recording.</p><p class="small"><strong>' + esc(a.script.final_question) + '</strong></p><button id="stop2" class="danger">Stop recording</button>');
+        <div class="row" id="gbtns"><button id="done">${current < tasks.length ? 'Done, next task' : 'Done, last question'}</button><button class="secondary" id="stuck">I'm stuck</button></div>
+        <p class="hint" id="stuck-note" hidden role="status">Noted for the builder. Say out loud what you expected. Keep trying, or press "Done" to move on.</p>`
+        : '<h3>All tasks done</h3><p class="small">Answer the last question out loud, then stop the recording.</p><p class="small"><strong>' + esc(a.script.final_question) + '</strong></p><button id="stop2" class="danger">Stop recording</button>')
+        + `<p class="guide-links">${current > 1 ? '<button class="link small" id="prev">← Back to the last task</button>' : ''}<button class="link small" id="rep">Something suspicious? Report this app</button></p>`;
       const q = (s) => root.querySelector(s);
+      if (current > 1) q('#prev').onclick = () => { current--; rec.markers = rec.markers.filter((x) => x.task < current || (x.task === current && x.kind !== 'task_done')); paint(); };
+      q('#rep').onclick = () => { window.focus(); reportDialog('request', a.request_id); };
       if (!t) { q('#stop2').onclick = finish; return; }
       q('#stuck').onclick = () => {
         const last = rec.markers.filter((x) => x.kind === 'stuck' && x.task === current).pop();
@@ -1238,7 +1303,7 @@ async function viewDoTest(m, params) {
     const openPip = async () => {
       if (!window.documentPictureInPicture) return;
       try {
-        pip = await documentPictureInPicture.requestWindow({ width: 360, height: 380 });
+        pip = await documentPictureInPicture.requestWindow({ width: 360, height: 440 });
         [...document.styleSheets].forEach((s) => { try { const st = pip.document.createElement('style'); st.textContent = [...s.cssRules].map((r) => r.cssText).join('\n'); pip.document.head.appendChild(st); } catch { /* cross-origin */ } });
         pip.document.body.style.padding = '14px';
         pip.addEventListener('pagehide', () => { pip = null; });
@@ -1265,7 +1330,8 @@ async function viewDoTest(m, params) {
 
   // --- step 3: check and send
   const checkAndSend = (r) => {
-    cleanup = null; window.scrollTo(0, 0);
+    cleanup = null; window.scrollTo(0, 0); document.body.classList.remove('testing');
+    leaving = { hash: location.hash, msg: r.original ? 'Leave without sending? Your answers are kept, but you\'ll need to upload the video again.' : 'Leave without sending? This recording will be lost.' };
     let stop = () => {}; let ready = !r.original;
     const missingEase = tasks.map((t, i) => ({ t, n: i + 1 })).filter(({ t, n }) => t.ask_ease && !r.markers.some((x) => x.task === n && x.ease));
     const quiet = r.voiceShare !== null && r.voiceShare < 0.3;
@@ -1304,7 +1370,7 @@ async function viewDoTest(m, params) {
         save({ ...run, draft });
       });
       const drop = async () => { stop(); if (r.recordingId) await api(`/api/recordings/${r.recordingId}`, { method: 'DELETE' }).catch(() => {}); };
-      $('#up-other').onclick = async () => { await drop(); if (isLaptopTest) route(); else go({ where: 'upload' }); };
+      $('#up-other').onclick = async () => { await drop(); leaving = null; if (isLaptopTest) route(); else go({ where: 'upload' }); };
       const work = async () => {
         const left = new AbortController(); const gone = () => left.signal.aborted; let lock; let up;
         const done = () => lock?.release?.().catch(() => {});
@@ -1347,7 +1413,7 @@ async function viewDoTest(m, params) {
           answers: { expected_price: exp.value, value: $('#val')?.value || '', final: $('#fin').value },
           device_info: { browser: `${ua}${simulated ? ' (simulated capture)' : ''}`, format: r.mime || r.blob.type } } });
         window.scrollTo(0, 0);
-        save({});
+        leaving = null; save({});
         const practice = res.practice ? '<p class="note"><strong>Practice run: it uploaded, and only you can see it.</strong> A real tester sees the rest of this page.</p><p><a class="btn lime" href="#/practice">See what the builder gets</a></p>' : '';
         main.innerHTML = `${practice}<div class="card stack" style="text-align:center"><img class="mascot" src="jlo-star.webp" width="316" height="400" alt="" style="margin:auto">
           <h1>${res.status === 'delivered' ? 'Sent to the builder' : 'Sent: Indy Vibe will give it a quick check'}</h1>

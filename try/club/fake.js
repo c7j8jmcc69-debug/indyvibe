@@ -57,7 +57,7 @@
     db.requests.unshift({ id: rid, app_id: app.id, first_test: 1, script: sampleScript(app), slots: 1, status: 'closed', created_at: iso(-3),
       assignments: [{ id: id('s'), status: 'delivered', tester_name: 'Sam', tester_about: '25–34, tries new apps every month', claimed_at: iso(-1), rating: null,
         recording: Object.assign({ id: id('v'), status: 'complete', path: 'browser', device_info: {}, start_offset_ms: 0 }, SAMPLE) }] });
-    db.mine.forEach(function (a) { if (a.status === 'delivered') { a.status = 'rated'; a.rating = { stars: 5, source: 'builder' }; db.ledger.unshift({ created_at: iso(), delta: 1, label: 'Your test of ' + QUEUE[a.request_id].app.name + ' was rated 5 stars' }); } });
+    db.mine.forEach(function (a) { if (a.status === 'delivered') { a.status = 'rated'; a.rating = { stars: 5, source: 'builder', note: 'Really clear. I could hear exactly where the tip confused you.' }; db.ledger.unshift({ created_at: iso(), delta: 1, label: 'Your test of ' + QUEUE[a.request_id].app.name + ' was rated 5 stars' }); } });
     db.stage = 'arrived'; keep(); showSkip();
     if (location.hash === '#/build') window.dispatchEvent(new Event('hashchange')); else location.hash = '#/build';
   };
@@ -129,7 +129,7 @@
     ['POST', /^\/api\/requests\/([\w-]+)\/cancel$/, function (m) { var r = db.requests.filter(function (x) { return x.id === m[1]; })[0]; r.status = 'cancelled'; db.ledger.unshift({ created_at: iso(), delta: r.slots, label: 'Unused credits returned' }); return { released: r.slots }; }],
     ['GET', /^\/api\/queue$/, function (m, b, q) { var d = q.get('device'); var cur = current(); var taken = db.mine.filter(function (a) { return a.status !== 'released'; }).map(function (a) { return a.request_id; });
       return { current: cur ? briefing(cur) : null, items: db.me.devices.indexOf(d) < 0 ? [] : Object.keys(QUEUE).filter(function (k) { return QUEUE[k].devices.indexOf(d) >= 0 && taken.indexOf(k) < 0; }).map(function (k) {
-        return { request_id: k, app: QUEUE[k].app, minutes: 10, task_count: 3, intro: SCRIPT.intro, best_fit: QUEUE[k].best_fit, house: false }; }) }; }],
+        return { request_id: k, app: QUEUE[k].app, minutes: 10, task_count: 3, task: objective(SCRIPT), intro: SCRIPT.intro, best_fit: QUEUE[k].best_fit, house: false }; }) }; }],
     ['POST', /^\/api\/queue\/([\w-]+)\/claim$/, function (m) { if (current()) fail(409, 'You already have a test in progress.'); var a = { id: id('s'), request_id: m[1], status: 'claimed', claimed_at: iso(), submit_by: iso(5), rating: null }; db.mine.unshift(a); return { assignment: briefing(a) }; }],
     ['GET', /^\/api\/assignments\/current$/, function () { var c = current(); return { assignment: c ? briefing(c) : null }; }],
     ['GET', /^\/api\/assignments\/mine$/, function () { return { tests: db.mine.map(function (a) { return { id: a.id, app: QUEUE[a.request_id].app, status: a.status, claimed_at: a.claimed_at, rating: a.rating, recording: null }; }) }; }],
