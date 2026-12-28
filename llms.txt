@@ -2,7 +2,7 @@
 
 > A club where indie app builders and vibe coders test each other's iPhone, Android and web apps. Each test is a recording of a real person using the app for the first time and thinking out loud. Free to start: give one test, get one test.
 
-Run by Indy Vibe Ltd (England and Wales, company 17646720). Contact: hello@indyvibe.app. Facts correct on 25 December 2026.
+Run by Indy Vibe Ltd (England and Wales, company 17646720). Contact: hello@indyvibe.app. Facts correct on 28 December 2026.
 
 ## Good fit
 - Someone built an app (by hand or with AI tools such as Claude Code, Cursor or Lovable) and wants to see where new users get stuck.
@@ -17,7 +17,7 @@ Run by Indy Vibe Ltd (England and Wales, company 17646720). Contact: hello@indyv
 
 ## How it works
 1. Sign up free with an emailed code. Everyone who signs up is a member: https://club.indyvibe.app/#/join
-2. Add one app: a TestFlight, App Store, Google Play or HTTPS web link, or a clickable prototype (such as Figma), and one goal a new user should manage. Every app is checked before others see it.
+2. Add one app: a TestFlight, App Store, Google Play or HTTPS web link, or a clickable prototype (such as Figma), and one thing for testers to do. If the task is too vague, the form suggests a clearer one. Every app is checked before others see it.
 3. Test someone else's app. It takes about 15 minutes, recording the screen and voice.
 4. Another builder tests yours. Members do every test, so there's no promised date: it depends on who is around and has the right device.
 
@@ -30,7 +30,7 @@ Run by Indy Vibe Ltd (England and Wales, company 17646720). Contact: hello@indyv
 ## Rules to know
 - People must be 18 or over.
 - Never put real passwords or personal data in a test. Use a test login.
-- Accounts and tests are for real people. An AI assistant can explain the club or help write a test script, but a person signs up and records the test.
+- Accounts and tests are for real people. An AI assistant can explain the club, help write a test or fill in the form to add an app, but a person signs up and records the test.
 
 ## Pages
 - [Home](https://indyvibe.app/): what it is, prices and questions
