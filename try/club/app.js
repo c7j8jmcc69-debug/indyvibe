@@ -1043,7 +1043,7 @@ async function viewDoTest(m, params) {
       ${isLaptopTest && !browserOk ? `<p class="note"><strong>This test needs a laptop.</strong> ${handheld ? 'Phones and tablets can\'t record it here. Open club.indyvibe.app on your laptop and sign in: this test is waiting for you there.' : 'This browser can\'t record a window. Use Chrome, Edge, Firefox or Safari on a laptop, or record with your computer\'s own recorder and upload the file below.'}</p>` : isLaptopTest ? `
       <label class="check"><input type="checkbox" class="bc"> <span>Open the app in a new window: <a href="${esc(a.app.link)}" target="_blank" rel="noopener noreferrer">${esc(a.app.link)}</a></span></label>
       <label class="check"><input type="checkbox" class="bc"> <span>Close or hide anything private: email, messages, other tabs. Turn on Do Not Disturb.</span></label>
-      <label class="check"><input type="checkbox" class="bc"> <span>Use the test login or made-up details. Never your own.</span></label>
+      <label class="check"><input type="checkbox" class="bc"> <span>If the builder included a test login, use it. If not, use made-up details. Never your own.</span></label>
       <div class="stack"><strong>Check your microphone</strong><p class="small">Press the button and say your name out loud.</p>
         <div class="row"><button type="button" class="secondary" id="mic">Check my microphone</button><span id="mic-state" class="small" aria-live="polite"></span></div>
         <div class="meter" aria-hidden="true"><i id="mic-level"></i></div></div>
@@ -1051,7 +1051,7 @@ async function viewDoTest(m, params) {
       <label class="check"><input type="checkbox" class="bc" id="consent"> <span>I agree to record that window and my voice for this test.</span></label>
       <button id="go" disabled>Start recording</button>
       ${LOCAL ? `<p class="hint">Prototype: <a href="#/do/${a.id}?sim=1">use a simulated screen and voice</a> to try the flow without sharing a window.</p>` : ''}`
-      : `<ul class="small" style="margin:0;padding-left:20px"><li>You'll record with your phone's own screen recorder. We'll show you how.</li><li>Turn on Do Not Disturb, so no messages appear.</li><li>Use the test login or made-up details, never your own.</li></ul>
+      : `<ul class="small" style="margin:0;padding-left:20px"><li>You'll record with your phone's own screen recorder. We'll show you how.</li><li>Turn on Do Not Disturb, so no messages appear.</li><li>If the builder included a test login, use it. If not, use made-up details. Never your own.</li></ul>
       ${liveListing(a.app.link) ? '<p class="note small">This app is live in the store. <strong>Please don\'t rate or review it there</strong> because of this test: your recording is the feedback, and your credit is for that.</p>' : ''}
       <div><button data-start>Start the test</button></div>`}
       ${isLaptopTest ? `<details><summary>Recorded another way? Upload the file</summary><div class="stack" style="margin-top:10px">${uploadBox}</div></details>` : ''}
