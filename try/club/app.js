@@ -90,13 +90,15 @@ function chip(status) {
     open: ['ok', 'Open'], claimed: ['info', 'Taken, not started'], recording: ['info', 'Recording'], in_review: ['warn', 'Quick check by Indy Vibe'],
     delivered: ['ok', 'Ready to watch'], rated: ['info', 'Rated'], released: ['info', 'Given back'], cancelled: ['info', 'Cancelled'],
     discarded: ['info', 'Given back'], expired: ['info', 'Time ran out'], pending_review: ['warn', 'Quick check by Indy Vibe'], closed: ['info', 'Closed'],
-    paused: ['info', 'Removed'], resting: ['warn', 'Testing paused'],
+    paused: ['info', 'Removed'], done: ['info', 'Done'], testing: ['info', 'Being tested'], resting: ['warn', 'Testing paused'],
   };
   const [k, label] = map[status] || ['info', status];
   return `<span class="chip ${k}">${esc(label)}</span>`;
 }
-// "Open" only when testers can really see the test: its app must be approved, and testing not paused.
-const testStatus = (r, app) => (r.status !== 'open' ? r.status : app.status !== 'approved' ? app.status : app.resting ? 'resting' : 'open');
+// "Open" only when testers can really take the test: places left, its app approved, and testing not paused.
+const places = (r) => r.slots + (r.reopens || 0); // a poorly rated test adds a place for a replacement
+const fullStatus = (r) => (!['open', 'closed'].includes(r.status) || !(r.filled >= places(r)) ? null : r.delivered >= places(r) ? 'done' : 'testing');
+const testStatus = (r, app) => (fullStatus(r) ? fullStatus(r) : app.status === 'rejected' && r.status !== 'cancelled' ? 'rejected' : r.status !== 'open' ? r.status : app.status !== 'approved' ? app.status : app.resting ? 'resting' : 'open');
 async function refreshMe() {
   const d = await api('/api/me');
   state.me = d.member; state.balance = d.balance;
@@ -378,7 +380,9 @@ const PROTO_HINT = 'The link that plays your prototype, from Figma, ProtoPie, Ma
 const SHOW_APP_REVIEW = false; // the App Review sign-in form on the owner page: turn on when the iPhone app goes to Apple
 const CATEGORIES = ['Productivity', 'Finance', 'Health & Fitness', 'Lifestyle', 'Education', 'Games', 'Utilities', 'Social', 'Developer tools', 'Other'];
 // Our own apps take any number of testers (999 slots; members choose up to 5), so "of 999" would mean nothing.
-const testerCount = (r, of = r.slots) => (r.slots > 5 ? (r.filled ? `${r.filled} tester${r.filled === 1 ? '' : 's'} so far` : 'No testers yet') : `${r.filled} of ${of} tester${of === 1 ? '' : 's'} so far`);
+// In quotes, because it's what the builder wrote (owner, 28 Dec 2026).
+const testName = (r) => { const t = (r.objective || '').trim(); return t ? `"${t.length > 80 ? `${t.slice(0, 80).replace(/[\s,.;:]+\S*$/, '')}…` : t}"` : 'Your test'; };
+const testerCount = (r, of = places(r)) => (r.slots > 5 ? (r.filled ? `${r.filled} tester${r.filled === 1 ? '' : 's'} so far` : 'No testers yet') : `${r.filled} of ${of} tester${of === 1 ? '' : 's'}${r.filled >= of || !['open', 'pending_review'].includes(r.status) ? '' : ' so far'}`);
 async function viewBuild() {
   const [{ apps, first_used: used }, { requests }] = await Promise.all([api('/api/apps'), api('/api/requests')]);
   const toWatch = requests.reduce((t, r) => t + r.to_watch, 0);
@@ -398,24 +402,25 @@ async function viewBuild() {
     if (f.with === 'owner') return box(`Christian is testing ${esc(a.name)}`, `<p>${ready}</p>`);
     if (f.with === 'taken') return box(`Someone is testing ${esc(a.name)}`, `<p>${ready}</p>`);
     return box(`${esc(a.name)} is ${a.status === 'pending' ? 'nearly ready' : 'open'} for its free test`, `<p>${a.status === 'pending' ? 'We check that every app is safe before others see it. Most pass within a few minutes; if yours needs a closer look, a person checks it, usually within one working day. Then another builder can take it.' : 'You\'ve given a test, so another builder can now take yours.'} ${by ? `If nobody has in time, Christian does it. Either way, it should be ready by ${by}.` : 'We can\'t promise a date, but we\'ll email you when it\'s ready.'}</p>`); };
-  // One entry per app: its tests, one main button, and everything else under Manage.
   const testsOf = (id) => requests.filter((r) => r.app.id === id && (r.status !== 'cancelled' || r.filled));
   const removed = requests.filter((r) => r.filled && !apps.some((a) => a.id === r.app.id)); // recordings outlive a removed app
   const waiting = (a) => testsOf(a.id).reduce((t, r) => t + r.to_watch, 0);
-  const testRow = (r, name) => `<div class="row spread test-row"><span class="small">${name ? `<strong>${esc(name)}</strong><br>` : ''}${testerCount(r)} · ${r.task_count} task${r.task_count === 1 ? '' : 's'}${r.delivered ? `<br>${r.delivered} recording${r.delivered === 1 ? '' : 's'} ready${r.to_watch ? ` · <strong>${r.to_watch} not rated yet</strong>` : ''}` : ''}${r.status === 'open' ? '' : ` ${chip(r.status)}`}</span>
-    <a class="btn ${r.to_watch ? 'lime' : 'secondary'}" href="#/request/${r.id}" aria-label="${r.to_watch ? 'Watch and rate' : r.delivered ? 'Watch again' : 'See progress'}: ${esc(r.app.name)}">${r.to_watch ? 'Watch and rate' : r.delivered ? 'Watch again' : 'See progress'}</a></div>`;
-  const manageRow = (title, text, action) => `<div class="manage-row"><div><h3>${title}</h3><p class="small muted">${text}</p></div>${action}</div>`;
-  const appRow = (a) => { const tests = testsOf(a.id); const dead = a.status === 'rejected'; const canAsk = !dead && !a.resting && !free;
-    const remove = `<button type="button" class="link small" data-rmapp="${a.id}" data-name="${esc(a.name)}" aria-label="Remove ${esc(a.name)} for good">Remove for good</button>`;
-    return `<li class="app-row"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> ${a.resting ? '<span class="chip warn">Testing paused</span>' : a.status === 'approved' ? '' : chip(a.status)}${tagline(a)}<br><span class="small muted">${esc(a.platform_label)} · ${esc(a.category)}${a.reject_reason ? ` · ${esc(a.reject_reason)}` : ''}</span></div></div>
-      ${tests.map((r) => testRow(r)).join('')}
+  const testRow = (r, app, name) => `<div class="row spread test-row"><span class="small"><strong class="test-name">${name ? `${esc(name)}: ` : ''}${esc(testName(r))}</strong> ${chip(testStatus(r, app))}<br>${testerCount(r)} · ${r.task_count} task${r.task_count === 1 ? '' : 's'}${r.delivered ? `<br>${r.delivered} recording${r.delivered === 1 ? '' : 's'} ready${r.to_watch ? ` · <strong>${r.to_watch} not rated yet</strong>` : ''}` : ''}</span>
+    <a class="btn ${r.to_watch ? 'lime' : 'secondary'}" href="#/request/${r.id}" aria-label="${r.to_watch ? 'Watch and rate' : r.delivered ? 'Watch again' : 'See progress'}: ${esc(r.app.name)}, ${esc(testName(r))}">${r.to_watch ? 'Watch and rate' : r.delivered ? 'Watch again' : 'See progress'}</a></div>`;
+  // The title bar holds what belongs to the app: its details, pausing and removing. The body holds its tests, and asking for more.
+  // The app's own task only starts off its first test. A test keeps its own copy, so once one is sent, changing it here would do nothing.
+  const appRow = (a) => { const tests = testsOf(a.id); const dead = a.status === 'rejected'; const canAsk = !dead && !a.resting && !free; const id = `l-${a.id}`;
+    const act = (label, attrs, cls = 'secondary') => `<button type="button" class="${cls} compact" ${attrs} data-name="${esc(a.name)}" aria-label="${label}: ${esc(a.name)}">${label}</button>`;
+    const body = `${tests.map((r) => testRow(r, a)).join('')}
       ${!tests.length && canAsk ? `<div class="row spread test-row"><span class="small">${a.status === 'pending' && !a.goal ? 'Add test tasks, so we can check your app' : 'No tests yet'}</span><a class="btn" href="#/new?app=${a.id}" aria-label="Ask for a test of ${esc(a.name)}">Ask for a test</a></div>` : ''}
-      ${a.resting ? `<div class="row spread test-row"><span class="small muted">New testers can't see it. Your tasks, description, logo and tests are all kept.</span><button type="button" class="lime" data-pause="resume" data-app="${a.id}" data-name="${esc(a.name)}" aria-label="Resume testing of ${esc(a.name)}">Resume testing</button></div>` : ''}
-      ${dead ? `<p class="test-row">${remove}</p>` : `<details class="look manage"><summary class="small" aria-label="Manage ${esc(a.name)}">Manage</summary><div class="manage-box">
-        ${tests.length && canAsk ? manageRow('Another test', `Get a fresh recording from someone new.${state.me.is_owner ? '' : ' It uses 1 credit for each tester.'}`, `<a class="btn secondary" href="#/new?app=${a.id}" aria-label="Ask for another test of ${esc(a.name)}">Ask for another test</a>`) : ''}
-        <form class="stack" data-look="${a.id}"><h3>What testers see</h3>${lookFields(`l-${a.id}`, a)}${a.status === 'pending' ? `<div class="field"><label for="l-${a.id}-goal">Give testers one thing to do</label><textarea id="l-${a.id}-goal" maxlength="400">${esc(a.goal || '')}</textarea><p class="hint">You can change this until we approve the app. Name something to do or find out, so a stranger knows when they've finished.</p></div>` : ''}<div><button type="submit" class="secondary">Save changes</button></div></form>
-        ${a.resting ? manageRow('Remove this app', 'Its tasks and description go too. Recordings you already have stay.', `<button type="button" class="danger" data-rmapp="${a.id}" data-name="${esc(a.name)}" aria-label="Remove ${esc(a.name)} for good">Remove for good</button>`)
-    : manageRow('Pause testing', 'New testers won\'t see this app. Everything is kept, and you can resume whenever you like.', `<button type="button" class="secondary" data-pause="pause" data-app="${a.id}" data-name="${esc(a.name)}" aria-label="Pause testing of ${esc(a.name)}">Pause testing</button>`)}</div></details>`}</li>`; };
+      ${tests.length && canAsk && a.status === 'pending' ? `<div class="row ask-more"><button type="button" class="secondary" disabled aria-describedby="${id}-wait">+ Ask for another test</button><span class="small muted" id="${id}-wait">You can ask once we've finished checking your app.</span></div>`
+    : tests.length && canAsk ? `<div class="row ask-more"><a class="btn secondary" href="#/new?app=${a.id}" aria-label="Ask for another test of ${esc(a.name)}">+ Ask for another test</a>${state.me.is_owner ? '' : '<span class="small muted">Uses 1 credit for each tester</span>'}</div>` : ''}
+      ${a.resting ? `<div class="row spread test-row"><span class="small muted">New testers can't see it. Your tasks, description, logo and tests are all kept.</span><button type="button" class="lime" data-pause="resume" data-app="${a.id}" data-name="${esc(a.name)}" aria-label="Resume testing of ${esc(a.name)}">Resume testing</button></div>` : ''}`.trim();
+    return `<li class="app-row record${body ? '' : ' bare'}"><div class="app-head"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> ${a.resting ? '<span class="chip warn">Testing paused</span>' : a.status === 'approved' ? '' : chip(a.status)}${tagline(a)}<br><span class="small muted">${esc(a.platform_label)} · ${esc(a.category)}${a.reject_reason ? ` · ${esc(a.reject_reason)}` : ''}</span></div></div>
+      <div class="app-acts">${dead ? '' : act('Edit details', `data-edit="${id}-edit" aria-expanded="false"`)}${dead || a.resting ? act('Remove app', `data-rmapp="${a.id}"`, 'danger') : act('Pause testing', `data-pause="pause" data-app="${a.id}"`)}</div></div>
+      ${dead ? '' : `<form class="stack edit-app" id="${id}-edit" data-look="${a.id}" hidden><p class="small muted">Testers see these when they choose an app to test. They're the same for all your tests of ${esc(a.name)}.</p>${lookFields(id, a)}${a.status === 'pending' && !tests.length ? `<div class="field"><label for="${id}-goal">Give testers one thing to do</label><textarea id="${id}-goal" maxlength="400">${esc(a.goal || '')}</textarea><p class="hint">${free ? 'This is the main task in your free test.' : 'We\'ll put this in your first test when you ask for it.'} You can change it until we approve the app.</p></div>` : ''}
+        <div class="row"><button type="submit">Save changes</button><button type="button" class="link" data-close="${id}-edit">Cancel</button></div></form>`}
+      ${body}</li>`; };
   main.innerHTML = `
   <div class="row spread"><h1>Your apps</h1><div class="row"><button class="secondary" id="add-app" ${free && live ? 'hidden' : ''}>Add ${free ? 'your' : 'an'} app</button>${toWatch ? `<a class="btn lime" href="#/request/${requests.find((r) => r.to_watch).id}">${toWatch} new test${toWatch > 1 ? 's' : ''} to watch</a>` : ''}</div></div>
   ${apps.map(firstTest).join('')}
@@ -442,10 +447,10 @@ async function viewBuild() {
       <div class="row"><button type="submit">Add app</button>${free ? '<button type="button" class="secondary" id="preview-app">Preview the test</button>' : ''}<button type="button" class="link" id="cancel-app">Cancel</button></div>
     </form>
   </section>
-  ${apps.length || removed.length || !free ? `<section class="card" id="app-list" aria-label="Your apps">
+  ${apps.length || removed.length || !free ? `<section id="app-list" aria-label="Your apps">
     <h2 id="list-h" hidden>Apps you've added</h2>
-    ${apps.length ? `<ul class="list">${[...apps].sort((x, y) => (waiting(y) > 0) - (waiting(x) > 0)).map(appRow).join('')}</ul>` : free ? '' : '<p class="empty">No apps yet. Add one, then ask for a test.</p>'}
-    ${removed.length ? `<details class="look"><summary class="small">Tests of apps you've removed (${removed.length})</summary>${removed.map((r) => testRow(r, r.app.name)).join('')}</details>` : ''}
+    ${apps.length ? `<ul class="records">${[...apps].sort((x, y) => (waiting(y) > 0) - (waiting(x) > 0)).map(appRow).join('')}</ul>` : free ? '' : '<div class="card"><p class="empty">No apps yet. Add one, then ask for a test.</p></div>'}
+    ${removed.length ? `<div class="card removed"><details class="look"><summary class="small">Tests of apps you've removed (${removed.length})</summary>${removed.map((r) => testRow(r, { status: 'paused' }, r.app.name)).join('')}</details></div>` : ''}
   </section>` : ''}`;
   const hints = { proto_web_mobile: PROTO_HINT, proto_web_desktop: PROTO_HINT, web_desktop: 'The address of your web app.', web_mobile: 'The address of your web app.',
     ios: 'Your TestFlight public link, or your App Store link if the app is live. If it costs money to download, use TestFlight: testers never pay.',
@@ -463,6 +468,11 @@ async function viewBuild() {
     const name = $('#a-name').value.trim() || 'your app'; const kind = $('#a-platform'); previewTest({ name, about: `${kind.options[kind.selectedIndex].text} · about 15 minutes`, link: withHttps($('#a-link').value), script: freeScript(name, goal) });
   };
   $('#cancel-app').onclick = () => { adding(false); $('#add-app').focus(); };
+  $$('[data-edit]').forEach((b) => {
+    const f = $(`#${b.dataset.edit}`); const show = (on) => { f.hidden = !on; b.setAttribute('aria-expanded', String(on)); };
+    b.onclick = () => { show(f.hidden); if (!f.hidden) $('input', f).focus(); };
+    $('[data-close]', f).onclick = () => { f.reset(); show(false); b.focus(); };
+  });
   $$('[data-look]').forEach((f) => f.onsubmit = async (ev) => {
     ev.preventDefault(); const id = f.dataset.look;
     try {
@@ -604,22 +614,39 @@ function previewTest({ name, about, link, script, sent = false }) { // sent: the
   show(); main.append(box); box.showModal(); box.querySelector('.screen').focus();
 }
 
+// A test they've sent, as a starting point for another (owner, 28 Dec 2026). Its objective goes in the main box.
+function reuseTest(r) {
+  const tasks = r.script.tasks.map((t) => ({ goal: t.goal, ask_ease: !!t.ask_ease })); const own = Math.max(0, tasks.findIndex((t) => t.goal === r.objective));
+  const value = r.script.value_question || '';
+  return { label: 'Your earlier test', intro: r.script.intro || '', goalAt: own, tasks, final_question: r.script.final_question || '', value_question: value,
+    best_if: r.best_if || '', price: value.match(/^At (.{1,40}), would you buy this or stick/)?.[1] || '', minutes: [10, 15, 20].includes(r.minutes) ? r.minutes : 15 };
+}
 // Two things only the builder knows, the main task and the price, come first. The rest is filled in, under More options (owner, 28 Dec 2026).
 async function viewNewTest(_m, params) {
-  const [{ apps }] = await Promise.all([api('/api/apps')]);
+  const [{ apps }, { requests }] = await Promise.all([api('/api/apps'), api('/api/requests')]);
   const app = apps.find((a) => a.id === params.get('app')) || apps[0];
   if (!app) { location.hash = '#/build'; return; }
   if (isFree()) { location.hash = '#/more'; return; }
-  const start = (key, goal) => { const x = structuredClone(TEMPLATES[key]); x.tasks[x.goalAt].main = true; if (goal && !x.tasks[x.goalAt].goal) x.tasks[x.goalAt].goal = goal; return x; };
-  let key = 'main'; let mine = app.goal || ''; // the task they gave with the app, or have typed here
-  let s = start(key, mine); let price = ''; let more = false;
+  // The first test can be written while the app is checked, so nobody waits. Another one can't (owner, 28 Dec 2026).
+  if (app.status === 'pending' && requests.some((r) => r.app.id === app.id && r.status !== 'cancelled')) {
+    main.innerHTML = `<p><a href="#/build">← Your apps</a></p><section class="card stack"><h1>We're still checking ${esc(app.name)}</h1>
+      <p>The test you've sent is saved, and testers can take it once the app is approved. You can ask for another one then.</p>
+      <div class="row"><a class="btn" href="#/build">Back to your apps</a><a class="btn secondary" href="#/test">Test someone else's app</a></div></section>`;
+    return;
+  }
+  const from = params.get('from') && (await api(`/api/requests/${encodeURIComponent(params.get('from'))}`).catch(() => null))?.request;
+  const again = from?.script?.tasks?.length ? reuseTest(from) : null; const kinds = again ? { again, ...TEMPLATES } : TEMPLATES;
+  const start = (key, goal) => { const x = structuredClone(kinds[key]); x.tasks[x.goalAt].main = true; if (goal && (key === 'again' || !x.tasks[x.goalAt].goal)) x.tasks[x.goalAt].goal = goal; return x; };
+  let key = again ? 'again' : 'main'; let mine = again ? '' : app.goal || ''; // the task they gave with the app, or have typed here
+  let s = start(key, mine); let price = again?.price || ''; let more = false;
   const render = () => {
     const most = state.me.is_owner ? 5 : Math.min(5, Math.max(0, state.balance || 0)); // only as many testers as they can pay for
-    const cost = Math.max(1, Math.min(most, Number($('#slots')?.value || 1))); const minutes = Number($('#minutes')?.value || 15);
+    const cost = Math.max(1, Math.min(most, Number($('#slots')?.value || 1))); const minutes = Number($('#minutes')?.value || again?.minutes || 15);
     const at = s.tasks.findIndex((t) => t.main);
     main.innerHTML = `
     <p><a href="#/build">← Your apps</a></p>
     <h1>Ask for a test of ${esc(app.name)}</h1>
+    ${key === 'again' ? `<p class="note ok">Filled in from your test of ${fmtDate(from.created_at)}. Change anything you like: that test and its recordings stay as they are.</p>` : ''}
     ${app.status === 'pending' ? '<p class="note">Indy Vibe is still checking this app. You can write the test now; testers see it once the app is approved.</p>' : ''}
     ${most ? '' : '<p class="note"><strong>You need 1 credit to send this.</strong> <a href="#/test">Test someone\'s app</a> to earn one. You can still write and preview a test here, but it isn\'t saved until you send it.</p>'}
     <div class="grid side">
@@ -632,8 +659,8 @@ async function viewNewTest(_m, params) {
         <p class="hint" id="price-h">We ask if they'd pay it, after they've said what they'd expect to pay. Leave it empty if your app is free.</p></div>
       <div class="field"><label for="slots">How many testers?</label><select id="slots">${[1, 2, 3, 4, 5].slice(0, Math.max(1, most)).map((n) => `<option ${n === cost ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <p class="hint" id="cost">${state.me.is_owner ? 'House apps use no credits.' : `Uses ${cost} credit${cost > 1 ? 's' : ''}. You have ${state.balance}.${most && most < 5 ? ' <a href="#/test">Test more apps</a> to earn more.' : ''}`} We recommend five tests in total${app.tests_done ? `; this app has ${app.tests_done} so far` : ''}.</p></div>
-      <details class="more-options" id="more" ${more ? 'open' : ''}><summary><strong>More options</strong> ${key === 'blank' ? '' : '<span class="small muted">The rest of the test is filled in for you</span>'}</summary><div class="stack">
-        <div class="field"><label for="tpl">Start from</label><select id="tpl">${Object.entries(TEMPLATES).map(([k, t]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${t.label}</option>`).join('')}</select></div>
+      <details class="more-options" id="more" ${more ? 'open' : ''}><summary><strong>More options</strong> ${key === 'blank' ? '' : `<span class="small muted">${key === 'again' ? 'The rest is copied from your earlier test' : 'The rest of the test is filled in for you'}</span>`}</summary><div class="stack">
+        <div class="field"><label for="tpl">Start from</label><select id="tpl">${Object.entries(kinds).map(([k, t]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${t.label}</option>`).join('')}</select></div>
         <div class="field"><label for="intro">The situation</label><textarea id="intro" aria-describedby="intro-h">${esc(s.intro)}</textarea><p class="hint" id="intro-h">Say why they're here, in a sentence. Don't explain what the app does: their first look tests that.</p></div>
         <fieldset class="field tasks"><legend><strong>All the tasks, in order</strong></legend>
           ${s.tasks.map((t, i) => `<div class="task"><span class="num" aria-hidden="true">${i + 1}</span>
@@ -675,8 +702,8 @@ async function viewNewTest(_m, params) {
     $('#price').addEventListener('input', () => { $('#value').value = payQuestion($('#price').value); }); // before the form's own listener reads it
     $('#tf').addEventListener('input', sync); sync();
     $('#more').ontoggle = () => { more = $('#more').open; };
-    $('#tpl').onchange = (e) => { sync(); if (!TEMPLATES[key].tasks[TEMPLATES[key].goalAt].goal) mine = s.tasks[at].goal; const keep = s.best_if;
-      key = e.target.value; s = start(key, mine); s.best_if = keep; s.value_question = payQuestion(price); render(); $('#tpl').focus(); };
+    $('#tpl').onchange = (e) => { sync(); if (key === 'again' || !kinds[key].tasks[kinds[key].goalAt].goal) mine = s.tasks[at].goal; const keep = s.best_if;
+      key = e.target.value; s = start(key, mine); s.best_if = keep; if (key !== 'again' || price !== again.price) s.value_question = payQuestion(price); render(); $('#tpl').focus(); };
     $('#slots').onchange = () => { sync(); render(); $('#slots').focus(); };
     $('#add-task').onclick = () => { sync(); s.tasks.push({ goal: '', ask_ease: true }); render(); $(`#goal${s.tasks.length - 1}`).focus(); };
     $$('[data-del]').forEach((b) => b.onclick = () => { sync(); s.tasks.splice(Number(b.dataset.del), 1); render(); $('#add-task').focus(); });
@@ -713,10 +740,13 @@ async function viewResults(m) {
   const tasks = r.script.tasks || [];
   const ready = d.assignments.filter((a) => a.recording && ['delivered', 'rated'].includes(a.status));
   const wait = !ready.length && !app.resting && !state.me.is_owner && ['open', 'pending_review'].includes(r.status);
+  const reuse = r.mine !== false && !isFree() && ['approved', 'pending'].includes(app.status); // their own test, of an app they still have
+  const held = app.resting ? 'Testing is paused. Resume it from Your apps to use this as a template.' : app.status === 'pending' && r.status !== 'cancelled' ? 'You can use this as a template once we\'ve finished checking your app.' : '';
   main.innerHTML = `
   <p><a href="#/build">← Your apps and tests</a></p>
   <div class="row spread"><h1>${esc(app.name)}</h1><div class="row">${chip(testStatus(r, app))}${!r.first_test && ['open', 'pending_review'].includes(r.status) && (r.filled ?? 0) < r.slots ? '<button class="link" id="stop-test">Stop this test</button>' : ''}</div></div>
-  <p class="muted">${esc(app.platform_label)} · ${testerCount(r, r.slots + r.reopens)} · asked ${fmtDate(r.created_at)}${r.best_if ? ` · best if the tester ${esc(r.best_if)}` : ''}</p>
+  <p class="test-name">${esc(testName(r))}</p>
+  <p class="muted">${esc(app.platform_label)} · ${testerCount(r)} · asked ${fmtDate(r.created_at)}${r.best_if ? ` · best if the tester ${esc(r.best_if)}` : ''}</p>
   ${r.status === 'pending_review' ? '<p class="note small">We check a member\'s first test, and any wording that might put testers at risk, before testers see it. It usually takes a few minutes, or up to one working day if a person needs to look.</p>' : ''}
   ${ready.length > 1 ? `<section class="card"><h2>Across ${ready.length} testers</h2>${summaryTable(tasks, ready)}</section>` : ''}
   ${d.assignments.length ? '' : `<div class="card empty">No tester yet. ${app.resting ? 'Testing is paused, so new testers can\'t see it. Resume it from Your apps.' : r.first_test && !r.owner_backs ? 'We can\'t promise when a member will take it, but we\'ll email you when your test is ready.' : 'We\'ll email you when a recording is ready.'} ${app.status === 'pending' ? 'Indy Vibe is still checking your app.' : ''}</div>`}
@@ -725,7 +755,8 @@ async function viewResults(m) {
   ${ready.length ? fiveCard(app.tests_done) : ''}
   <section class="card stack"><details><summary><strong>Your test script</strong></summary><p>${esc(r.script.intro)}</p><ol>${tasks.map((t) => `<li>${esc(t.goal)}</li>`).join('')}</ol>
   <p><strong>Last question:</strong> ${esc(r.script.final_question)}</p>${r.script.value_question ? `<p><strong>Would they pay:</strong> ${esc(r.script.value_question)}</p>` : ''}</details>
-  <div><button type="button" class="secondary" id="preview-test">Preview the test</button></div></section>`;
+  <div class="row"><button type="button" class="secondary" id="preview-test">Preview the test</button>${reuse ? (held ? '<button type="button" class="secondary" disabled aria-describedby="reuse-h">Use as a template</button>' : `<a class="btn secondary" href="#/new?app=${app.id}&from=${r.id}" aria-describedby="reuse-h">Use as a template</a>`) : ''}</div>
+  ${reuse ? `<p class="hint" id="reuse-h">${held || 'Use as a template starts a new test with all of this filled in. You can change it before you send it.'}</p>` : ''}</section>`;
   $('#preview-test').onclick = () => previewTest({ name: app.name, about: `${app.platform_label} · about ${r.minutes} minutes`, link: app.link, script: r.script, sent: true });
   for (const a of d.assignments) if (a.recording && ['delivered', 'rated'].includes(a.status)) wirePlayer(a, tasks);
   if (wait) nextStep($('#next-step'));

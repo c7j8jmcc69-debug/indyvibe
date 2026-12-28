@@ -42,8 +42,11 @@
     return { status: 'waiting', with: 'open', due: null };
   };
   var appOut = function (a) { return Object.assign({ icon: null, tagline: null, goal: null, resting: false, tests_done: db.requests.filter(function (r) { return r.app_id === a.id; }).reduce(function (t, r) { return t + r.assignments.length; }, 0), first_test: firstTest(a) }, a); };
+  // A test is named after the builder's own main task, as in the club's src/club.js.
+  var objective = function (s) { var own = s.tasks.filter(function (x) { return !/^\s*(before you tap or click anything|when did you last)\b/i.test(x.goal); });
+    return (own.filter(function (x) { return x.ask_ease; })[0] || own[0] || s.tasks[0] || {}).goal || ''; };
   var reqOut = function (r) { var app = db.apps.filter(function (a) { return a.id === r.app_id; })[0] || { id: r.app_id, name: 'Removed app', platform_label: '', category: '' };
-    return { id: r.id, first_test: !!r.first_test, app: { id: app.id, name: app.name, platform: app.platform, platform_label: app.platform_label, category: app.category }, script: r.script, minutes: r.minutes || 15, best_if: r.best_if || null, slots: r.slots, reopens: 0,
+    return { id: r.id, objective: objective(r.script), mine: true, first_test: !!r.first_test, app: { id: app.id, name: app.name, platform: app.platform, platform_label: app.platform_label, category: app.category }, script: r.script, minutes: r.minutes || 15, best_if: r.best_if || null, slots: r.slots, reopens: 0,
       status: r.status, created_at: r.created_at, filled: r.assignments.length, delivered: r.assignments.length, to_watch: r.assignments.filter(function (a) { return !a.rating; }).length, task_count: r.script.tasks.length }; };
   var findApp = function (x) { return db.apps.filter(function (a) { return a.id === x; })[0] || fail(404, 'App not found.'); };
 

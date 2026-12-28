@@ -110,8 +110,8 @@ summary { cursor: pointer; min-height: 32px; }
 .app-icon.tile { display: grid; place-items: center; font: 800 1.6rem var(--display); color: #16130F; }
 /* Design system: tint-mint, tint-sky, tint-peach. */ .t0 { background: #BDE7C9; } .t1 { background: #C9D6FF; } .t2 { background: #FFD6A8; }
 /* Build page: one entry per app. Rows line up with the app's name on wide screens. */
-.app-row .test-row, .app-row .look { margin: 12px 0 0 70px; } .test-row > span { min-width: 0; } .look .test-row { margin: 12px 0; }
-@media (max-width: 720px) { .app-row .test-row, .app-row .look { margin-left: 0; } }
+.app-row .test-row, .app-row .look { margin: 14px 0 0; } .test-row > span { min-width: 0; } .look .test-row { margin: 12px 0; }
+#app-list { margin-top: 24px; } #app-list .removed { margin-top: 24px; }
 .look { flex: 0 0 100%; min-width: 0; max-width: 100%; } .look .grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); } .look summary { cursor: pointer; color: var(--muted); text-decoration: underline; padding: 6px 0; } .look form { margin-top: 8px; }
 
 /* Phone tests: one task at a time, with nothing else on screen, because they keep switching between this page and the app. */
@@ -135,13 +135,20 @@ main > .row { margin-bottom: 16px; }
 .goal-eg { margin: 6px 0 8px; color: var(--ink); } #a-goal-h p:first-child { margin: 0; } #a-goal-check .note { margin-top: 12px; } #a-goal-check .note > p { margin: 0 0 8px; } .goal-try { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .example { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; margin: 10px 0; font-size: .875rem; } .example p { margin: 0 0 4px; } .more-examples { margin: 0 0 12px; }
 .goal-h p:first-child { margin: 0; } .more-options { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 10px 0; } .more-options[open] > summary { margin-bottom: 12px; } fieldset.tasks { border: 0; padding: 0; min-width: 0; } .main-task { margin: 6px 0; }
-/* Owner's queue: every record is a card of its own with a shaded title bar, so it's clear where one ends and the next starts. */
+/* Owner's queue and Your apps: every record is a card of its own with a shaded title bar, so it's clear where one ends and the next starts. */
 .owner-sec { margin: 32px 0; } .records { list-style: none; padding: 0; margin: 0; display: grid; gap: 24px; }
 .record { background: var(--card); border: 1px solid var(--control-line, #B9AD98); border-radius: var(--r); padding: 0 20px 20px; min-width: 0; overflow-wrap: anywhere; }
 .record > :first-child { margin: 0 -20px 4px; padding: 14px 20px; background: color-mix(in srgb, var(--line) 50%, var(--card)); border-bottom: 1px solid var(--line); border-radius: calc(var(--r) - 1px) calc(var(--r) - 1px) 0 0; }
 .record > :first-child strong { font-size: 1.1rem; }
 .tight { margin: 4px 0 0; padding-left: 20px; } .tight li + li { margin-top: 4px; }
-/* Manage: one panel, one row per thing you can do, each with its own heading and button */
-.manage-box { margin-top: 8px; border: 1.5px solid var(--line); border-radius: 14px; padding: 0 18px; } .manage-box > * { padding: 18px 0; margin: 0; } .manage-box > * + * { border-top: 1px solid var(--line); }
-.manage-box h3 { margin: 0; } .manage-row { display: flex; gap: 12px 20px; align-items: center; justify-content: space-between; } .manage-row p { margin: 4px 0 0; } .manage-row > :last-child { flex: none; }
-@media (max-width: 720px) { .manage-row { flex-direction: column; align-items: flex-start; } }
+/* Your apps: what belongs to the app sits in the title bar, its tests in the body */
+.app-head { display: flex; gap: 12px 20px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; } .app-head > .with-icon { flex: 1 1 280px; } .app-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+button.compact { padding: 6px 14px; min-height: 36px; font-size: .875rem; border-width: 1.5px; }
+.edit-app { margin: 0 -20px; padding: 16px 20px 20px; border-bottom: 1px solid var(--line); } .ask-more { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.record.bare { padding-bottom: 0; } .record.bare > :first-child { margin-bottom: 0; border-bottom: 0; border-radius: calc(var(--r) - 1px); } .record.bare .edit-app { border-top: 1px solid var(--line); border-bottom: 0; }
+.test-row > span:first-child { flex: 1 1 260px; min-width: 0; }
+.test-name { overflow-wrap: anywhere; }
+strong.test-name { font-size: 1rem; }
+p.test-name { font-weight: 700; }
+.test-row + .test-row { padding-top: 14px; border-top: 1px solid var(--line); }
+.test-row .chip { vertical-align: 1px; }
