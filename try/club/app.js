@@ -419,6 +419,7 @@ async function viewBuild() {
   ${free && !live ? '<p class="note ok">' + (used ? '<strong>You\'ve had your free test.</strong> You can still add an app, but more tests of it need full membership.' : '<strong>First, add your app.</strong> Then test someone else\'s, and yours gets its free test.') + '</p><p class="row"><a class="btn secondary" href="#/test">Skip: I\'m just here to test</a> <span class="small muted">You can add an app later.</span></p>' : ''}
   <section class="card" aria-label="Your apps">
     <form id="app-form" class="stack" hidden novalidate>
+      <p class="note ok small"><strong>Got an AI agent?</strong> It's welcome to fill in this form for you.</p>
       <div class="grid two">
         <div class="field"><label for="a-name">App name</label><input id="a-name" required></div>
         <div class="field"><label for="a-platform">What is it?</label><select id="a-platform">${PLATFORMS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
@@ -1287,18 +1288,29 @@ const KIND_LABEL = {
   removal_review: 'Removal reviews', stuck_request: 'Stuck requests (no taker in 48 hours)', refund: 'Refunds',
   paid_while_barred: 'Paid while suspended or removed', storage_high: 'Recording storage nearly full',
 };
+// Where a new app is: with the owner, with its builder, or still in the automatic check.
+const APP_STAGES = { you: ['warn', 'Needs you'], builder: ['info', 'Waiting for its builder'], checking: ['info', 'Not checked yet'] };
+const appStage = (a) => (!a.tasks.length || a.url_scan?.asked ? 'builder' : !a.url_scan || a.url_scan.verdict === 'checking' ? 'checking' : 'you');
+const ownerShow = { show: '', stage: '' };
 async function viewOwner() {
   const [d, pr] = await Promise.all([api('/api/admin/queue'), api('/api/practice').catch(() => null)]);
   const kindOf = (refType, refId) => d.items.find((i) => i.ref_type === refType && i.ref_id === refId)?.kind;
-  const other = d.items.filter((i) => ['removal_review', 'stuck_request', 'refund', 'paid_while_barred', 'storage_high'].includes(i.kind));
-  const total = d.items.length;
+  const other = d.items.filter((i) => ['removal_review', 'refund', 'paid_while_barred', 'storage_high'].includes(i.kind));
+  const untaken = d.items.filter((i) => i.kind === 'stuck_request');
+  const lists = [['apps', 'New apps', d.apps], ['requests', 'Test requests', d.requests], ['recordings', 'Recordings', d.recordings], ['reports', 'Reports', d.reports],
+    ['appeals', 'Rating appeals', d.appeals], ['untaken', 'Tests nobody has taken', untaken], ['other', 'Other', other]];
+  const total = lists.reduce((t, [, , l]) => t + l.length, 0);
+  const tabs = [...lists, ['auto', 'Approved automatically', d.auto_approved]].filter(([, , l]) => l.length).map(([k, label, l]) => [k, label, l.length]);
+  const stages = Object.entries(APP_STAGES).map(([k, [, label]]) => [k, label, d.apps.filter((a) => appStage(a) === k).length]).filter(([, , n]) => n);
+  const filters = (id, label, all, list) => (list.length < 2 ? '' : `<div class="filters" role="group" aria-label="${label}">${[['', 'All', all], ...list].map(([k, l, n]) => `<button type="button" data-${id}="${k}" aria-pressed="false">${l} <span class="n">${n}</span></button>`).join('')}</div>`);
   // Empty kinds collapse to one line each, so a quiet day is a short page.
-  const sec = (title, n, body) => n ? `<section class="card"><h2>${title} (${n})</h2>${body}</section>` : `<p class="small muted" style="margin:6px 0">${title}: nothing waiting.</p>`;
+  const sec = (key, title, n, body) => n ? `<section class="card" data-sec="${key}"><h2>${title} (${n})</h2>${body}</section>` : `<p class="small muted" data-sec="" style="margin:6px 0">${title}: nothing waiting.</p>`;
   main.innerHTML = `<h1>Owner's queue</h1>
   <div class="owner-tools"><button class="secondary" id="pv-start">View as a free tester</button><a class="btn secondary" href="#/free">Free tests</a><a class="btn secondary" href="#/practice">Last practice run</a><a class="btn secondary" href="#/panel">Paid testers</a></div>
   ${pr?.run ? `<p class="small">Your latest practice run: <a href="#/practice">${esc(pr.app.name)}, sent ${fmtDate(pr.run.recording.delivered_at)}</a></p>` : ''}
-  <p class="muted">${total ? `${total} waiting: ${Object.entries(d.counts).map(([k, n]) => `${esc(KIND_LABEL[k] || k)} ${n}`).join(' · ')}.` : 'Nothing waiting.'} Target: under 30 minutes a day at 100 members.</p>
-  ${sec('New apps', d.apps.length, `<ul class="list">${d.apps.map((a) => `<li class="stack"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> by ${esc(a.builder)} · ${esc(a.platform_label)} · ${esc(a.category)}${tagline(a)}<br><a href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" class="small">${esc(a.link)}</a></div></div>
+  <p class="muted">${total ? `${total} waiting.` : 'Nothing waiting.'} Target: under 30 minutes a day at 100 members.</p>
+  ${filters('show', 'Show', total, tabs)}
+  ${sec('apps', 'New apps', d.apps.length, `${filters('stage', 'Show new apps by status', d.apps.length, stages)}<ul class="list">${d.apps.map((a) => `<li class="stack" data-in="${appStage(a)}"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> <span class="chip ${APP_STAGES[appStage(a)][0]}">${APP_STAGES[appStage(a)][1]}</span> by ${esc(a.builder)} · ${esc(a.platform_label)} · ${esc(a.category)}${tagline(a)}<br><a href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" class="small">${esc(a.link)}</a></div></div>
     <p class="small muted">Safety check: TestFlight, App Store, Google Play, prototype or https link only · free to download · no files to install · open it for 2 minutes · tasks don't ask for real details.</p>
     ${a.tasks.length ? `<div class="small"><strong>Test tasks</strong><ul>${a.tasks.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '<p class="note small"><strong>No test tasks yet.</strong> You can approve it once the builder adds some.</p>'}
     ${!a.tasks.length ? '' : a.url_scan && a.url_scan.verdict !== 'checking' ? `<div class="note small"><strong>Automatic check: ${a.url_scan.verdict === 'clear' ? 'looks safe' : 'have a look'}.</strong> ${esc(a.url_scan.about || '')}${a.url_scan.reasons.length ? `<ul>${a.url_scan.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>` : '<p class="small muted">Automatic check: not finished yet.</p>'}
@@ -1311,28 +1323,29 @@ async function viewOwner() {
     <details class="look"><summary class="small">Reject this app</summary><form class="stack" data-reject="${a.id}" novalidate>
       <div class="field"><label for="rej-${a.id}">Message</label><textarea id="rej-${a.id}" rows="5" maxlength="300" aria-describedby="rej-${a.id}-h">${esc(a.replies.reject)}</textarea><p class="hint" id="rej-${a.id}-h">Up to 300 characters. ${esc(a.builder)} gets it by email and sees it beside the app.</p></div>
       <div><button type="submit" class="danger">Reject and send</button></div></form></details></li>`).join('')}</ul>`)}
-  ${d.auto_approved.length ? sec('Approved automatically, last 14 days', d.auto_approved.length, `<ul class="list">${d.auto_approved.map((a) => `<li class="stack"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> by ${esc(a.builder)} · ${fmtDate(a.approved_at)}<br><a href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" class="small">${esc(a.link)}</a>${a.about ? `<br><span class="small muted">${esc(a.about)}</span>` : ''}</div></div>
+  ${d.auto_approved.length ? sec('auto', 'Approved automatically, last 14 days', d.auto_approved.length, `<ul class="list">${d.auto_approved.map((a) => `<li class="stack"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> by ${esc(a.builder)} · ${fmtDate(a.approved_at)}<br><a href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" class="small">${esc(a.link)}</a>${a.about ? `<br><span class="small muted">${esc(a.about)}</span>` : ''}</div></div>
     <div class="row"><button class="secondary" data-hold-app="${a.id}">Hold this app</button></div></li>`).join('')}</ul>`) : ''}
-  ${sec('Test requests to check', d.requests.length, `<ul class="list">${d.requests.map((r) => `<li class="stack"><div><strong>${esc(r.app_name)}</strong> by ${esc(r.builder)} · ${fmtDate(r.created_at)}</div>
+  ${sec('requests', 'Test requests to check', d.requests.length, `<ul class="list">${d.requests.map((r) => `<li class="stack"><div><strong>${esc(r.app_name)}</strong> by ${esc(r.builder)} · ${fmtDate(r.created_at)}</div>
     ${r.flags.length ? `<div class="note small"><strong>Flagged:</strong><ul>${r.flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></div>` : '<p class="small muted">Their first request: check the tasks are goals, with no real passwords, payments, personal details, downloads or unusual permissions.</p>'}
     <p class="small">${esc(r.script.intro)}</p><ol class="small">${(r.script.tasks || []).map((t) => `<li>${esc(t.goal)}</li>`).join('')}</ol>
     ${r.best_if ? `<p class="small muted">Best if the tester ${esc(r.best_if)}</p>` : ''}
     <div class="row"><button data-req-ok="${r.id}">Approve</button><button class="danger" data-req-no="${r.id}">Reject and return the credits</button></div></li>`).join('')}</ul>`)}
-  ${sec('Recordings', d.recordings.length, `<ul class="list">${d.recordings.map((r) => { const k = kindOf('recording', r.id); return `<li class="stack"><div><strong>${esc(r.tester)}</strong> tested ${esc(r.app_name)} · ${fmtTime(r.duration_ms)} <span class="chip ${k === 'failed_checks' ? 'bad' : 'info'}">${esc(KIND_LABEL[k] || k)}</span></div>
+  ${sec('recordings', 'Recordings', d.recordings.length, `<ul class="list">${d.recordings.map((r) => { const k = kindOf('recording', r.id); return `<li class="stack"><div><strong>${esc(r.tester)}</strong> tested ${esc(r.app_name)} · ${fmtTime(r.duration_ms)} <span class="chip ${k === 'failed_checks' ? 'bad' : 'info'}">${esc(KIND_LABEL[k] || k)}</span></div>
     ${r.checks?.notes?.length ? `<ul class="small">${r.checks.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
     <video controls playsinline preload="metadata" src="/api/recordings/${r.id}/video" style="max-height:260px"></video>
     <p class="small muted">Skim it: voice heard, tasks attempted, nothing private on screen.</p>
     <div class="row">${k === 'recording_spot_check' ? `<button data-rec="${r.id}" data-act="ok">Looks fine</button>` : `<button data-rec="${r.id}" data-act="deliver">Deliver to the builder</button><button class="secondary" data-rec="${r.id}" data-act="rerecord">Ask for a re-record</button>`}</div></li>`; }).join('')}</ul>`)}
-  ${sec('Reports', d.reports.length, `<ul class="list">${d.reports.map((r) => `<li class="stack"><div><strong>${esc(r.reporter)}</strong> reported ${r.app ? `${r.target_type === 'recording' ? 'a recording of ' : ''}${esc(r.app.name)}` : `a ${esc(r.target_type)} (${esc(r.target_id)})`}: ${esc(r.details || r.reason)} <span class="small muted">${fmtDate(r.created_at)}</span></div>
+  ${sec('reports', 'Reports', d.reports.length, `<ul class="list">${d.reports.map((r) => `<li class="stack"><div><strong>${esc(r.reporter)}</strong> reported ${r.app ? `${r.target_type === 'recording' ? 'a recording of ' : ''}${esc(r.app.name)}` : `a ${esc(r.target_type)} (${esc(r.target_id)})`}: ${esc(r.details || r.reason)} <span class="small muted">${fmtDate(r.created_at)}</span></div>
     <p class="small muted">Act under terms sections 6 and 8. Reply to the member within 2 working days.</p>
     <div class="row">${r.app?.listed ? `<button class="danger" data-hold="${r.id}">Hold this app</button>` : ''}<button data-report-done="${r.id}">Record what I did</button></div></li>`).join('')}</ul>`)}
-  ${sec('Rating appeals', d.appeals.length, `<ul class="list">${d.appeals.map((a) => `<li class="stack"><div><strong>${esc(a.tester)}</strong>'s test of ${esc(a.app_name)} was rated ${a.stars} star${a.stars > 1 ? 's' : ''}.</div>
+  ${sec('appeals', 'Rating appeals', d.appeals.length, `<ul class="list">${d.appeals.map((a) => `<li class="stack"><div><strong>${esc(a.tester)}</strong>'s test of ${esc(a.app_name)} was rated ${a.stars} star${a.stars > 1 ? 's' : ''}.</div>
     ${a.note ? `<p class="small">Builder: ${esc(a.note)}</p>` : ''}${a.reason ? `<p class="small">Tester: ${esc(a.reason)}</p>` : ''}
     <div class="row"><button data-appeal-act="overturn" data-id="${a.assignment_id}">Overturn: give the credit</button><button class="secondary" data-appeal-act="keep" data-id="${a.assignment_id}">Keep the rating</button></div></li>`).join('')}</ul>`)}
-  ${sec('Other', other.length, `<ul class="list">${other.map((i) => `<li class="stack"><div><span class="chip info">${esc(KIND_LABEL[i.kind])}</span> ${esc(i.ref_type)} ${esc(i.ref_id)} · ${fmtDate(i.created_at)}</div>
+  ${sec('untaken', 'Tests nobody has taken', untaken.length, `<p class="small muted">Open for 48 hours or more with no tester. Clearing one only removes it from this page: the test stays open to members.</p><ul class="list">${untaken.map((i) => `<li class="stack"><div><strong>${esc(i.app_name || 'Removed app')}</strong>${i.builder ? ` by ${esc(i.builder)}` : ''}${i.app_platform_label ? ` · ${esc(i.app_platform_label)}` : ''}${i.asked_at ? ` · <span class="small muted">asked ${fmtDate(i.asked_at)}</span>` : ''}</div>
+    <div class="row"><button class="secondary" data-match="${i.ref_id}">Match a member by hand</button><button class="link" data-done="${i.id}" aria-label="Clear ${esc(i.app_name || 'this test')} from this page">Clear from this page</button></div></li>`).join('')}</ul>`)}
+  ${sec('other', 'Other', other.length, `<ul class="list">${other.map((i) => `<li class="stack"><div><span class="chip info">${esc(KIND_LABEL[i.kind])}</span> ${i.member_name ? `<strong>${esc(i.member_name)}</strong> <span class="small muted">${esc(i.ref_id)}</span> · ` : i.kind === 'storage_high' ? '' : `${esc(i.ref_type)} ${esc(i.ref_id)} · `}${fmtDate(i.created_at)}</div>
     ${i.kind === 'removal_review' ? `<p class="small muted">3 of this tester's last 5 tests were rated below 3. Warn or remove; refund the unused part of the year in Stripe unless the breach was serious.</p>
       <div class="row"><button class="secondary" data-member="${i.ref_id}" data-act="warn">Warn</button><button class="danger" data-member="${i.ref_id}" data-act="remove">Remove</button></div>`
-    : i.kind === 'stuck_request' ? `<div class="row"><button class="secondary" data-match="${i.ref_id}">Match a member by hand</button><button class="link" data-done="${i.id}">I tested it myself</button></div>`
     : i.kind === 'storage_high' ? `<p class="small muted">${esc(i.note || '')} Recordings are deleted 90 days after delivery, so space frees up on its own. To make room sooner, discard old recordings; to raise the ceiling (R2 then bills about $0.015 per GB a month), change STORAGE_CAP_BYTES in wrangler.jsonc and redeploy.</p>
       <div class="row"><button class="link" data-done="${i.id}">Done</button></div>`
     : i.kind === 'paid_while_barred' ? `<p class="small muted">This member paid while suspended or removed. They're still barred and their year was extended. Reinstate them, or refund them in Stripe.</p>
@@ -1343,6 +1356,16 @@ async function viewOwner() {
     <p>Give Apple's reviewers a member account with a fixed code for the review window. The code works for every sign-in until it ends, and setting a new one replaces it. It's an ordinary account, not a bypass.</p>
     <form id="rc" class="row" novalidate><input id="rc-email" type="email" placeholder="reviewer's member email" style="max-width:260px"><input id="rc-code" inputmode="numeric" maxlength="6" placeholder="6-digit code" style="max-width:140px">
     <select id="rc-hours" style="max-width:140px"><option value="72">3 days</option><option value="168">7 days</option><option value="336">14 days</option></select><button type="submit">Set code</button></form></section>`}`;
+  // Filters only hide and show, so a half-written message survives. The choice is kept while the page refreshes after each decision.
+  const applyFilters = () => {
+    if (!tabs.some(([k]) => k === ownerShow.show)) ownerShow.show = '';
+    if (!stages.some(([k]) => k === ownerShow.stage)) ownerShow.stage = '';
+    $$('[data-sec]').forEach((x) => { x.hidden = !!ownerShow.show && x.dataset.sec !== ownerShow.show; });
+    $$('[data-in]').forEach((x) => { x.hidden = !!ownerShow.stage && x.dataset.in !== ownerShow.stage; });
+    for (const id of ['show', 'stage']) $$(`[data-${id}]`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[id] === ownerShow[id])));
+  };
+  for (const id of ['show', 'stage']) $$(`[data-${id}]`).forEach((b) => b.onclick = () => { ownerShow[id] = b.dataset[id]; applyFilters(); });
+  applyFilters();
   const act = async (path, body, msg) => { try { await api(path, { method: 'POST', body }); toast(msg); route(); } catch (e) { toast(e.message); } };
   $$('[data-approve]').forEach((b) => b.onclick = () => act(`/api/admin/apps/${b.dataset.approve}/approve`, {}, 'Approved.'));
   // Messages to a builder: the suggested wording, edited or not. The button locks while it sends, so nobody gets it twice.
