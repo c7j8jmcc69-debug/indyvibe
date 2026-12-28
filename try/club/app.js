@@ -410,7 +410,7 @@ async function viewBuild() {
       ${a.resting ? `<div class="row spread test-row"><span class="small muted">New testers can't see it. Your tasks, description, logo and tests are all kept.</span><button type="button" class="lime" data-pause="resume" data-app="${a.id}" data-name="${esc(a.name)}" aria-label="Resume testing of ${esc(a.name)}">Resume testing</button></div>` : ''}
       ${dead ? `<p class="test-row">${remove}</p>` : `<details class="look"><summary class="small" aria-label="Manage ${esc(a.name)}">Manage</summary><div class="stack">
         ${tests.length && canAsk ? `<p><a href="#/new?app=${a.id}">Ask for another test</a></p>` : ''}
-        <form class="stack" data-look="${a.id}">${lookFields(`l-${a.id}`, a)}${a.status === 'pending' ? `<div class="field"><label for="l-${a.id}-goal">What should a new user manage to do?</label><textarea id="l-${a.id}-goal" maxlength="400">${esc(a.goal || '')}</textarea><p class="hint">You can change this until we approve the app. Name something to do or find out, so a stranger knows when they've finished.</p></div>` : ''}<div><button type="submit" class="secondary">Save changes</button></div></form>
+        <form class="stack" data-look="${a.id}">${lookFields(`l-${a.id}`, a)}${a.status === 'pending' ? `<div class="field"><label for="l-${a.id}-goal">Give testers one thing to do</label><textarea id="l-${a.id}-goal" maxlength="400">${esc(a.goal || '')}</textarea><p class="hint">You can change this until we approve the app. Name something to do or find out, so a stranger knows when they've finished.</p></div>` : ''}<div><button type="submit" class="secondary">Save changes</button></div></form>
         <p>${a.resting ? remove : `<button type="button" class="link small" data-pause="pause" data-app="${a.id}" data-name="${esc(a.name)}" aria-label="Pause testing of ${esc(a.name)}">Pause testing</button>`}</p></div></details>`}</li>`; };
   main.innerHTML = `
   <div class="row spread"><h1>Your apps</h1><div class="row"><button class="secondary" id="add-app" ${free && live ? 'hidden' : ''}>Add ${free ? 'your' : 'an'} app</button>${toWatch ? `<a class="btn lime" href="#/request/${requests.find((r) => r.to_watch).id}">${toWatch} new test${toWatch > 1 ? 's' : ''} to watch</a>` : ''}</div></div>
@@ -424,19 +424,26 @@ async function viewBuild() {
         <div class="field"><label for="a-platform">What is it?</label><select id="a-platform">${PLATFORMS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
         <div class="field"><label for="a-cat">Category</label><select id="a-cat" required><option value="" selected disabled>Choose a category</option>${CATEGORIES.map((c) => `<option>${c}</option>`).join('')}</select>
           <p class="hint">Your apps are never tested by people who build in the same category.</p></div>
-        <div class="field"><label for="a-link">Link</label><input id="a-link" type="url" placeholder="https://" required><p class="hint" id="a-link-hint">The address of your web app. It must start with https://.</p></div>
+        <div class="field"><label for="a-link">Link</label><input id="a-link" type="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="yourapp.com" required><p class="hint" id="a-link-hint">The address of your web app.</p></div>
       </div>
       ${lookFields('a')}
-      <div class="field"><label for="a-goal">What should a new user manage to do?</label><textarea id="a-goal" maxlength="400" aria-describedby="a-goal-h"></textarea><p class="hint" id="a-goal-h">A goal with a clear end, not the buttons to press. For example: "Set up a reminder to water a basil plant every 3 days." Need a login? Put a test one here, never a real one.</p></div>
+      <div class="field"><label for="a-goal">Give testers one thing to do</label>
+        <div class="hint" id="a-goal-h"><p>Something a stranger can finish, so they know when they're done. Say the goal, not the buttons to press.</p><p class="goal-eg"><strong id="a-eg-for">For example:</strong> <span id="a-eg"></span></p></div>
+        <details class="small more-examples"><summary>See good and bad examples</summary>${[VAGUE_EXAMPLE, ...EXAMPLES].map(examplePair).join('')}</details>
+        <textarea id="a-goal" maxlength="400" rows="3" aria-describedby="a-goal-h"></textarea><p class="hint">Does your app need a login? Put a test one here, never a real one.</p>
+        <div id="a-goal-check" aria-live="polite"></div></div>
       <p class="small muted" >Every new app is checked before testers see it: that the link is safe and the task is clear. Most pass within a few minutes. If yours needs a closer look, a person checks it, usually within one working day.</p>
       <div class="row"><button type="submit">Add app</button><button type="button" class="link" id="cancel-app">Cancel</button></div>
     </form>
     ${apps.length ? `<ul class="list">${[...apps].sort((x, y) => (waiting(y) > 0) - (waiting(x) > 0)).map(appRow).join('')}</ul>` : free ? '' : '<p class="empty">No apps yet. Add one, then ask for a test.</p>'}
     ${removed.length ? `<details class="look"><summary class="small">Tests of apps you've removed (${removed.length})</summary>${removed.map((r) => testRow(r, r.app.name)).join('')}</details>` : ''}
   </section>`;
-  const hints = { proto_web_mobile: PROTO_HINT, proto_web_desktop: PROTO_HINT, web_desktop: 'The address of your web app. It must start with https://.', web_mobile: 'The address of your web app. It must start with https://.',
+  const hints = { proto_web_mobile: PROTO_HINT, proto_web_desktop: PROTO_HINT, web_desktop: 'The address of your web app.', web_mobile: 'The address of your web app.',
     ios: 'Your TestFlight public link, or your App Store link if the app is live. If it costs money to download, use TestFlight: testers never pay.',
     android: 'Your Google Play testing link (play.google.com/apps/testing/… or /apps/internaltest/…), or your Google Play store link if the app is live. If it costs money to download, use a testing link: testers never pay. Testers record with their phone\'s own recorder until our Android app exists.' };
+  const example = () => { const c = $('#a-cat').value; $('#a-eg-for').textContent = GOAL_EXAMPLES[c] ? `For example, in ${c}:` : 'For example:'; $('#a-eg').textContent = `"${GOAL_EXAMPLES[c] || GOAL_EXAMPLE}"`; };
+  $('#a-cat').onchange = example; example();
+  $('#a-link').onblur = () => { $('#a-link').value = withHttps($('#a-link').value); };
   $('#a-platform').onchange = (e) => { $('#a-link-hint').textContent = hints[e.target.value]; };
   if (free && !live) { $('#app-form').hidden = false; $('#add-app').hidden = true; }
   $('#add-app').onclick = () => { $('#app-form').hidden = false; $('#add-app').hidden = true; $('#a-name').focus(); };
@@ -461,22 +468,56 @@ async function viewBuild() {
     try { const x = await api(`/api/apps/${b.dataset.rmapp}`, { method: 'DELETE' }); toast(x.released ? `Removed. ${x.released} credit${x.released > 1 ? 's' : ''} returned.` : 'Removed.'); await refreshMe(); route(); }
     catch (e) { toast(e.message); }
   });
+  // A vague task is caught here, with a clearer one to edit, instead of by email later. It never stops them: they can add it as it is.
+  let settled = ''; // the task they've already been told about, or the one we suggested: not checked again
+  const taskProblem = (d) => {
+    const box = $('#a-goal-check'); const note = $('#a-goal').value.trim();
+    box.innerHTML = `<div class="note" tabindex="-1"><p><strong>${d.why === 'vague' ? 'That\'s a bit vague for testers' : 'Check your task'}</strong></p><p>${esc(d.problem)}</p>
+      ${d.suggestion ? `<p>How about this? Change anything that isn't right.</p><p class="goal-try">${esc(d.suggestion)}</p>` : d.why === 'vague' ? '<p>Name one thing to do or find out in your app. The examples above show how.</p>' : ''}
+      <div class="row">${d.suggestion ? '<button type="button" class="lime" id="goal-use">Use this</button>' : ''}<button type="button" class="link" id="goal-keep">Add it as it is</button></div>
+      <p class="hint">If you keep yours, a person checks it before testers see your app, usually within one working day.</p></div>`;
+    if (d.suggestion) $('#goal-use').onclick = () => { $('#a-goal').value = d.suggestion; settled = d.suggestion; box.innerHTML = '<p class="hint">Edit it if you like, then press Add app.</p>'; $('#a-goal').focus(); };
+    $('#goal-keep').onclick = () => { settled = note; $('#a-goal').value = note; $('#app-form').requestSubmit(); };
+    box.firstElementChild.focus({ preventScroll: true }); box.scrollIntoView({ block: 'center' });
+  };
   $('#app-form').onsubmit = async (ev) => {
-    ev.preventDefault();
+    ev.preventDefault(); const go = $('#app-form button[type=submit]'); if (go.disabled) return;
+    $('#a-link').value = withHttps($('#a-link').value);
     const missing = [!$('#a-name').value.trim() && ['a-name', 'Give your app a name.'], !$('#a-cat').value && ['a-cat', 'Choose a category: it decides who tests your app.'],
-      !/^https:\/\/\S+/.test($('#a-link').value.trim()) && ['a-link', 'Add a link that starts with https://.'], !$('#a-goal').value.trim() && ['a-goal', 'Say what a new user should manage to do.']].filter(Boolean);
+      !/^https:\/\/\S+/.test($('#a-link').value.trim()) && ['a-link', 'Add a link that starts with https://.'], !$('#a-goal').value.trim() && ['a-goal', 'Give testers one thing to do.']].filter(Boolean);
     if (missing.length) { toast(missing[0][1]); $(`#${missing[0][0]}`).focus(); return; }
+    const goal = $('#a-goal').value.trim(); go.disabled = true; go.textContent = 'Checking…'; $('#a-goal-check').innerHTML = '';
     try {
+      if (goal !== settled && !state.me.is_owner) {
+        const d = await api('/api/apps/check-task', { method: 'POST', body: { name: $('#a-name').value, category: $('#a-cat').value, tagline: $('#a-line').value, link: $('#a-link').value, goal } }).catch(() => ({ ok: true }));
+        if (!$('#app-form')) return; // they've left the page
+        if (!d.ok) { taskProblem(d); return; }
+      }
       const { app } = await api('/api/apps', { method: 'POST', body: { name: $('#a-name').value, platform: $('#a-platform').value.replace('proto_', ''), prototype: $('#a-platform').value.startsWith('proto_'), category: $('#a-cat').value, link: $('#a-link').value, tagline: $('#a-line').value, goal: $('#a-goal').value } });
       const logo = $('#a-logo').files[0]; let logoError = '';
       if (logo) await sendLogo(logo, app.id).catch((e) => { logoError = ` But the logo didn't save: ${e.message}`; });
       if (free) { toast(`Added.${logoError}`); window.scrollTo(0, 0); route(); return; }
       toast((app.status === 'pending' ? 'Added. Indy Vibe checks it before testers see it.' : 'Added.') + logoError);
       location.hash = `#/new?app=${app.id}`;
-    } catch (e) { toast(e.message); }
+    } catch (e) { toast(e.message); } finally { go.disabled = false; go.textContent = 'Add app'; }
   };
 }
 
+const withHttps = (v) => { const s = v.trim(); return s && !/^[a-z][a-z\d+.-]*:/i.test(s) ? `https://${s.replace(/^\/+/, '')}` : s; };
+// One task per category for the add-app form. Each has made-up details and a clear end, and none names a button or a price.
+const GOAL_EXAMPLE = 'Set up a reminder to water a basil plant every 3 days.';
+const GOAL_EXAMPLES = {
+  Productivity: 'Plan tomorrow with three jobs on it, and get a reminder set for the first one.',
+  Finance: 'Split a £64 dinner bill between three friends, and find out what each one owes.',
+  'Health & Fitness': 'You want to run three times a week. Get a plan ready, and find out what your first run is.',
+  Lifestyle: 'Find a café that lets dogs in this Saturday, and save it for later.',
+  Education: 'Learn how to order a coffee in Spanish. Stop at the end of the first lesson.',
+  Games: 'Finish the first level, then find out how to play with a friend.',
+  Utilities: 'You have a photo that\'s too big to email. Make it smaller and save it.',
+  Social: 'Find a group for people who like baking, and get a first message ready. Stop before you send it.',
+  'Developer tools': 'Open the sample project, and find out why its last build failed.',
+};
+const VAGUE_EXAMPLE = ['See if you like the app.', 'Find a walk near you that\'s under 5 miles, and save it for Sunday.', 'A stranger knows what to do, and when they\'ve finished.'];
 const SWITCH_QUESTION = 'Next time you need this, would you use it, stick with what you do now, or use something else? Any answer is fine. What\'s the main reason?';
 const TEMPLATES = {
   // Order matters: the first look comes before anything that says what the app does, and no task shows a price, because
