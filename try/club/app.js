@@ -207,6 +207,22 @@ window.addEventListener('hashchange', () => {
 });
 $('#signout').addEventListener('click', async () => { if (!mayLeave()) return; leaving = null; if (preview.get()) { preview.set(null, '#/owner'); return; } await api('/api/auth/logout', { method: 'POST' }); state.me = null; $('#top').hidden = true; location.hash = '#/signin'; });
 
+// "Send a new code", on the pages that wait for one (owner, 29 Dec 2026: iCloud refused a code, and the page gave no way on).
+// Shown after 30 seconds, and again 30 seconds after each new code. send() asks for the code; only the newest one works.
+const AGAIN_AFTER = 30e3;
+const againHtml = '<div class="again" hidden><p class="small">No email yet? Check your junk or spam folder first.</p><button type="button" class="secondary">Send a new code</button></div><p class="small" role="status" data-again-said hidden></p>';
+function offerAgain(form, send) {
+  const box = $('.again', form); const said = $('[data-again-said]', form); const btn = $('button', box);
+  const wait = () => { box.hidden = true; clearTimeout(form.again); form.again = setTimeout(() => { box.hidden = false; }, AGAIN_AFTER); };
+  const say = (msg, bad) => { said.hidden = !msg; said.textContent = msg; said.classList.toggle('err', !!bad); };
+  say(''); wait();
+  btn.onclick = async () => {
+    btn.disabled = true; say('Sending…');
+    try { await send(); wait(); say('We\'ve sent a new code. Only the newest one works, so use the latest email.'); } catch (e) { say(e.message, true); }
+    btn.disabled = false;
+  };
+}
+
 // ---------- sign in ----------
 async function viewSignIn() {
   $('#top').hidden = true;
@@ -224,6 +240,7 @@ async function viewSignIn() {
         <div class="field"><label for="code">Code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></div>
         <p class="note small" id="devcode" hidden></p>
         <div class="row"><button type="submit">Sign in</button><button type="button" class="link" id="back">Use a different email</button></div>
+        ${againHtml}
       </form>
       <p id="to-join" hidden>New here? <a href="#/join"><strong>Join free</strong></a> and get your app tested.</p>
       ${location.search.includes('signin=expired') ? '<p class="note small">That sign-in link has expired or was already used. Ask for a new code below.</p>' : ''}
@@ -241,15 +258,15 @@ async function viewSignIn() {
   </div>`;
   info.then((i) => { if (i.signups && $('#to-join')) $('#to-join').hidden = false; });
   let email = '';
-  const start = async (e) => {
-    email = e;
-    const d = await api('/api/auth/start', { method: 'POST', body: { email } });
+  const start = async (e, again) => {
+    const d = await api('/api/auth/start', { method: 'POST', body: { email: e } }); email = e;
+    if (!again) offerAgain($('#f-code'), () => start(e, true));
     $('#f-email').hidden = true; $('#f-code').hidden = false; $('#si-pic').src = 'indy-envelope.webp'; $('#sent-to').textContent = email;
     if (d.dev_code) { const n = $('#devcode'); n.hidden = false; n.innerHTML = `Development only, no email is sent: your code is <strong>${d.dev_code}</strong>. <button type="button" class="link" id="fill">Fill it in</button>`; $('#fill').onclick = () => { $('#code').value = d.dev_code; }; }
     $('#code').focus();
     return d;
   };
-  $('#f-email').onsubmit = async (ev) => { ev.preventDefault(); try { await start($('#email').value.trim()); } catch (e) { toast(e.message); } };
+  $('#f-email').onsubmit = async (ev) => { ev.preventDefault(); try { await start($('#email').value.trim()); } catch (e) { fieldError($('#email'), e.message); } };
   $('#f-code').onsubmit = async (ev) => {
     ev.preventDefault();
     try { await api('/api/auth/verify', { method: 'POST', body: { email, code: $('#code').value, kind: 'web' } }); await refreshMe(); location.hash = '#/build'; }
@@ -289,7 +306,7 @@ async function viewJoin() {
     <button type="submit" class="lime" id="j-go">Email me a code</button></form>
   <form id="jc" class="card stack" hidden novalidate><img class="mascot" src="indy-envelope.webp" width="400" height="341" alt=""><p>We've sent a 6-digit code to <strong id="j-to"></strong>. It works for 15 minutes.</p>
     <div class="field"><label for="j-code">Code</label><input id="j-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"><p class="hint" id="j-dev"></p></div>
-    <div class="row"><button type="submit">Become a member</button><button type="button" class="link" id="j-back">Change my details</button></div></form>
+    <div class="row"><button type="submit">Become a member</button><button type="button" class="link" id="j-back">Change my details</button></div>${againHtml}</form>
   <section class="card"><h2>What's free, and what isn't</h2><p>Everyone who signs up is a member.</p><ul>
     <li><strong>Free membership:</strong> one app, one recorded test of it once you've given one, and testing as many other apps as you like.</li>
     <li><strong>Full membership:</strong> more apps, and more tests of them. You pay with credits, and earn one for each test you give that's rated 3 stars or more. Free members earn credits too, but only full members can spend them.</li></ul>
@@ -299,10 +316,12 @@ async function viewJoin() {
   $('#j-country').onchange = () => { const qc = $('#j-country').value === 'QC'; $('#j-qc').hidden = !qc; $('#j-go').disabled = qc; };
   $('#j').onsubmit = async (ev) => {
     ev.preventDefault(); email = $('#j-email').value.trim();
-    try {
-      const d = await api('/api/auth/start', { method: 'POST', body: { email, signup: { first_name: $('#j-name').value, devices: $$('[data-jd]').filter((c) => c.checked).map((c) => c.dataset.jd), country: $('#j-country').value, agree: $('#j-ok').checked } } });
+    const ask = { email, signup: { first_name: $('#j-name').value, devices: $$('[data-jd]').filter((c) => c.checked).map((c) => c.dataset.jd), country: $('#j-country').value, agree: $('#j-ok').checked } };
+    const start = async () => {
+      const d = await api('/api/auth/start', { method: 'POST', body: ask });
       $('#j').hidden = true; $('#jc').hidden = false; $('#j-to').textContent = email; if (d.dev_code) $('#j-dev').textContent = `Development only: ${d.dev_code}`; $('#j-code').focus();
-    } catch (e) { toast(e.message); }
+    };
+    try { await start(); offerAgain($('#jc'), start); } catch (e) { if (e.code === 'email_failed') fieldError($('#j-email'), e.message); else toast(e.message); }
   };
   $('#jc').onsubmit = async (ev) => {
     ev.preventDefault();
@@ -410,7 +429,7 @@ async function viewMore(_m, params) {
     <div class="row"><a class="btn lime" href="#/test">Test an app</a>${isFree() ? '' : app ? `<a class="btn secondary" href="#/new?app=${app.id}">Ask for tests</a>` : ''}</div></section>
   ${isFree() ? `<section class="card stack"><h2>Become a full member</h2>
     <p>Founding members pay £19.99 for a year that starts when the club opens. We're working hard to open as soon as we can, and by 30 April 2027 at the latest. You can swap tests from the day you pay. If we don't open by then, you get all of it back.</p>
-    <p>Pay with <strong>the same email you use here</strong> and this account becomes a full member within about 5 minutes. Your credits stay with you. Full membership is only open to people living in the UK for now.</p>
+    <p>Pay with <strong>the same email you use here</strong> and this account becomes a full member within about 5 minutes. Your credits stay with you. It's open to people living in the UK, the US, Canada (except Quebec and Saskatchewan), Australia and New Zealand.</p>
     <a class="btn secondary" href="../index.html#price">See full membership</a></section>` : ''}`;
 }
 
@@ -1602,7 +1621,7 @@ async function viewOwner() {
   ${sec('apps', 'New apps', d.apps.length, `${filters('stage', 'Show new apps by status', d.apps.length, stages)}<ul class="records">${d.apps.map((a) => `<li class="stack record" data-in="${appStage(a)}"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> <span class="chip ${APP_STAGES[appStage(a)][0]}">${APP_STAGES[appStage(a)][1]}</span> by ${esc(a.builder)} · ${esc(a.platform_label)} · ${esc(a.category)}${tagline(a)}<br><a href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" class="small">${esc(a.link)}</a></div></div>
     <p class="small muted">Safety check: TestFlight, App Store, Google Play, prototype or https link only · free to download · no files to install · open it for 2 minutes · tasks don't ask for real details.</p>
     ${a.tasks.length ? `<div class="small"><strong>Test tasks</strong><ul>${a.tasks.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '<p class="note small"><strong>No test tasks yet.</strong> You can approve it once the builder adds some.</p>'}
-    ${!a.tasks.length ? '' : a.url_scan && a.url_scan.verdict !== 'checking' ? `<div class="note small"><strong>Automatic check: ${a.url_scan.verdict === 'clear' ? 'looks safe' : 'have a look'}.</strong> ${esc(a.url_scan.about || '')}${a.url_scan.reasons.length ? `<ul>${a.url_scan.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>` : '<p class="small muted">Automatic check: not finished yet.</p>'}
+    ${!a.tasks.length ? '' : a.url_scan && a.url_scan.verdict !== 'checking' ? `<div class="note small"><strong>Automatic check: ${a.url_scan.verdict === 'clear' ? 'looks safe' : 'have a look'}.</strong> ${esc(a.url_scan.about || '')}${a.url_scan.reasons.length ? `<ul>${a.url_scan.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>` : `<p class="small muted">Automatic check: ${a.url_scan?.again ? `the store page hasn't opened yet (${esc(a.url_scan.trouble.join(', '))}). We're trying again.` : 'not finished yet.'}</p>`}
     <div class="row"><button data-approve="${a.id}" ${a.tasks.length ? '' : 'disabled'}>Approve</button></div>
     ${a.url_scan?.paused_at ? `<div class="note bad small"><strong>Paused by a later check on ${fmtDate(a.url_scan.paused_at)}.</strong> ${a.url_scan.warned ? 'Past testers were emailed.' : `Only people testing it at the time were emailed. If it's unsafe, tell everyone who has tried it.<div style="margin-top:8px"><button class="secondary" data-warn-testers="${a.id}">Warn past testers</button></div>`}</div>` : ''}
     ${a.url_scan?.asked ? `<p class="note small">You messaged ${esc(a.builder)} on ${fmtDate(a.url_scan.asked)}. If they change the link or task, it's checked again automatically.</p>` : ''}
