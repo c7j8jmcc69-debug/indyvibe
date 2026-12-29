@@ -68,11 +68,15 @@
   // Nothing is recorded here: they're already recording this test. Pretend it was, and send it.
   var pretendSend = function () {
     var a = current(); if (!a) return;
+    // As in the club: sending their first test opens their own app's free one. By then its checks have passed.
+    var app = firstApp(); var opened = app && !app.resting && firstTest(app).status === 'locked' ? app : null; if (opened) opened.status = 'approved';
     a.status = 'delivered'; db.stage = db.stage === 'new' ? 'sent' : db.stage; try { localStorage.removeItem('iv-do-' + a.id); } catch (e) { /* ignore */ } keep(); showSkip();
     var m = document.getElementById('main');
     document.body.classList.remove('testing');
     m.innerHTML = '<section class="card stack" style="max-width:560px;margin:0 auto"><h1>We\'ll skip the recording</h1><p>In the real club you\'d now record your screen and voice while you try ' + QUEUE[a.request_id].app.name + ', for about 10 minutes, then send it.</p>' +
-      '<p><strong>In this practice copy, we\'ve pretended you did. Your test has been sent.</strong></p><div><a class="btn lime" href="#/build">Carry on</a></div></section>';
+      '<p><strong>In this practice copy, we\'ve pretended you did. Your test has been sent.</strong></p>' + (opened ? '<p class="note ok"><strong><span id="opened-app"></span> is now open for its free test.</strong> In the real club, we\'d email you when your recording is ready.</p>' : '') +
+      '<div><a class="btn lime" href="#/build">Carry on</a></div></section>';
+    if (opened) document.getElementById('opened-app').textContent = opened.name;
     window.scrollTo(0, 0);
   };
   document.addEventListener('click', function (ev) {

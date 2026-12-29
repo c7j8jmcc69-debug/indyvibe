@@ -1453,6 +1453,7 @@ async function viewDoTest(m, params) {
         main.innerHTML = `${practice}<div class="card stack" style="text-align:center"><img class="mascot" src="jlo-star.webp" width="316" height="400" alt="" style="margin:auto">
           <h1>${res.status === 'delivered' ? 'Sent to the builder' : 'Sent: Indy Vibe will give it a quick check'}</h1>
           ${res.checks.notes.length ? `<ul style="text-align:left;max-width:520px;margin:0 auto">${res.checks.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : '<p>Everything looked good: long enough, we could hear you, and every task was marked.</p>'}
+          ${res.opened ? `<p class="note ok"><strong>${esc(res.opened)} is now open for its free test.</strong> We'll email you when your recording is ready.</p>` : ''}
           <p class="muted">You'll get 1 credit when the builder rates it 3 stars or more. If they don't rate it within 7 days, you get it anyway.</p>
           ${r.path === 'file' && res.checks.complete ? `<div class="note" style="text-align:left"><strong>You can delete the video from your ${isLaptopTest ? 'computer' : 'phone'} now.</strong> It's uploaded, so deleting your copy frees up space.${isLaptopTest || onAndroid ? '' : ' To free it straight away, also remove it from Recently Deleted in Photos.'}</div>` : ''}
           <div class="row" style="justify-content:center"><a class="btn" href="#/test">Find another test</a>${isFree() ? '<a class="btn secondary" href="#/build">See my app</a>' : '<a class="btn secondary" href="#/credits">Your credits</a>'}</div></div>`;
