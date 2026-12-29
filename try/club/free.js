@@ -48,9 +48,17 @@ function freeWithMembers(t) {
   const say = { locked: `${esc(t.builder)} hasn't given a test yet, so this isn't open.`, open: t.due ? `Open to members. If nobody finishes it by the Friday before ${byDate(t.due)}, it becomes yours to record.` : 'Open to members. It stays open until one of them tests it, so there\'s nothing for you to do.', refused: 'You turned down its task, so it isn\'t open. Its builder can add the app again.',
     taken: 'A member is testing it now.', done: `${esc(t.tester)} tested it, so there's nothing for you to do.` }[t.stage];
   const paused = t.resting && !['done', 'taken'].includes(t.stage);
-  main.innerHTML = `${freeHead(t)}<section class="card stack"><p>${paused ? `${esc(t.builder)} has paused testing, so there's nothing to do unless they resume it.` : say}</p>${!paused && ['locked', 'open'].includes(t.stage) ? '<button class="secondary" id="ftake">Record it myself instead</button>' : ''}</section>`;
+  const act = `<p style="margin:0">${paused ? `${esc(t.builder)} has paused testing, so there's nothing to do unless they resume it.` : say}</p>${!paused && ['locked', 'open'].includes(t.stage) ? '<div><button class="secondary" id="ftake">Record it myself instead</button></div>' : ''}`;
+  main.innerHTML = t.app ? `${freeHead(t)}${freeApp(t, `${act}${freeTasks(t)}`)}` : `${freeHead(t)}<section class="card stack">${act}</section>`;
   if ($('#ftake')) $('#ftake').onclick = async () => { try { await api(`/api/free/${t.id}/take`, { method: 'POST' }); route(); } catch (e) { toast(e.message); } };
 }
+// The app's details, in the same card as the Test page (owner, 29 Dec 2026). `t.app` is empty for someone without an account.
+const FREE_APP = { pending: ['warn', 'Not approved yet'], approved: ['ok', 'Approved'], rejected: ['bad', 'Rejected'], paused: ['info', 'Removed by its builder'] };
+const freeApp = (t, more = '') => { const a = t.app; if (!a) return ''; const [cls, label] = FREE_APP[a.status];
+  return `<ul class="records"><li class="app-row record"><div class="app-head"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong>${tagline(a)}<br><span class="small muted">${esc(a.platform_label)} · ${esc(a.category)} · by ${esc(t.builder)}</span></div></div><div class="app-acts"><span class="chip ${cls}">${label}</span></div></div>
+    <div style="display:grid;gap:14px;padding-top:14px"><p style="margin:0"><strong>Main task:</strong> ${esc(t.goal)}</p>
+    <p class="small muted" style="margin:0">Added ${fmtDate(a.added_at)}${a.approved_at ? ` · approved ${fmtDate(a.approved_at)}` : ''} · <a href="${esc(a.link)}" target="_blank" rel="noopener noreferrer">Open the app</a></p>${more}</div></li></ul>`; };
+const freeTasks = (t) => `<details class="look" style="margin:0"><summary class="small">All ${t.tasks.length} tasks testers get</summary><ol>${t.tasks.map((g) => `<li>${esc(g)}</li>`).join('')}</ol></details>`;
 const freeHead = (t) => `<p><a href="#/free">All free tests</a></p><h1>${esc(t.app_name)}</h1>`;
 const freeOpen = (t, cls = 'secondary') => `<a class="btn ${cls}" href="${esc(t.link)}" target="_blank" rel="noopener noreferrer">Open ${esc(t.app_name)}</a>`;
 const FREE_DELETE = '<p style="margin-top:24px"><button class="danger" id="fdel">Delete this test</button></p>';
@@ -63,7 +71,7 @@ function wireFreeDelete(t) {
 }
 
 function freeReady(t) {
-  main.innerHTML = `${freeHead(t)}
+  main.innerHTML = `${freeHead(t)}${freeApp(t)}
   <section class="card"><h2>Before you record</h2><ol>
     <li>Install the app if it needs it, but <strong>don't open it yet</strong>.</li>
     <li>Turn on Do Not Disturb.</li>

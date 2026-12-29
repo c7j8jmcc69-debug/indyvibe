@@ -986,8 +986,23 @@ async function reportDialog(type, id) {
 // iPhone Safari (iOS 27) says it can capture a window, but the page is paused once you switch to the app. iPads say they're Macs.
 const HANDHELD = /iPhone|iPad|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const deviceOf = (ua, handheld) => (/Android/.test(ua) ? 'android' : /iPhone/.test(ua) ? 'iphone' : handheld ? '' : 'laptop'); // '' is an iPad: we have no tests for it
+// Owner only (29 Dec 2026): members' approved apps, whether or not the owner could test them.
+const MEMBER_APP = {
+  open: ['ok', 'Open for testing', () => 'Members can take this test now.'],
+  yours: ['warn', 'Yours to record', () => 'Record it from <a href="#/free">Free tests</a>.'],
+  testing: ['info', 'Being tested', (a) => `${esc(a.tester)} is testing it.`],
+  checking: ['info', 'Test being checked', () => 'The test opens to members once it\'s been checked. If it needs you, it\'s in your <a href="#/owner">queue</a>.'],
+  locked: ['warn', 'Waiting for its builder', (a) => `Its free test opens once ${esc(a.builder)} has tested someone else's app.`],
+  none: ['info', 'No test asked for', (a) => `${esc(a.builder)} hasn't asked for a test yet.`],
+  paused: ['info', 'Testing paused', (a) => `${esc(a.builder)} has paused testing.`],
+  done: ['info', 'Tested', () => 'No test is open right now.'],
+};
+const memberApps = (apps) => `<section class="test-sec" id="member-apps"><h2>Members' approved apps</h2><p class="small muted">Only you see this list.</p>${apps.length ? `<ul class="records">${apps.map((a) => { const [cls, label, line] = MEMBER_APP[a.state];
+  return `<li class="app-row record"><div class="app-head"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong>${tagline(a)}<br><span class="small muted">${esc(a.platform_label)} · ${esc(a.category)} · by ${esc(a.builder)}</span></div></div><div class="app-acts"><span class="chip ${cls}">${label}</span></div></div>
+    <div class="row spread test-row"><span class="small">${line(a)}${a.not_offered ? ` You can't take it: ${esc(a.not_offered)}.` : ''}</span><a class="small" href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(a.name)}">Open the app</a></div></li>`; }).join('')}</ul>` : '<div class="card"><p class="empty">No members\' apps are approved yet.</p></div>'}</section>`;
 async function viewQueue() {
   const [lap, ph, an, { tests }] = await Promise.all([...['laptop', 'iphone', 'android'].map((d) => api(`/api/queue?device=${d}`)), api('/api/assignments/mine')]);
+  const theirs = state.me.is_owner ? (await api('/api/admin/member-apps')).apps : null;
   const has = (d) => (state.me.devices || []).includes(d);
   const cur = lap.current;
   an.items = an.items.filter((i) => !ph.items.some((x) => x.request_id === i.request_id)); // websites work on either phone
@@ -1010,6 +1025,7 @@ async function viewQueue() {
   ${cur ? `<section class="card five"><h2>Your test in progress</h2><div class="with-icon" style="margin:12px 0">${appIcon(cur.app)}<p style="margin:0"><strong>${esc(cur.app.name)}</strong><br>Send it by ${fmtDate(cur.submit_by)}</p></div>
     <div class="row">${cur.app.platform === 'web_desktop' ? `<a class="btn" href="#/do/${cur.id}">Carry on</a>` : `<a class="btn" href="#/do/${cur.id}">Details and file upload</a>`}<button class="link" id="giveback">Give it back</button></div></section>` : ''}
   ${cur || lap.items.length || ph.items.length || an.items.length ? '' : '<div style="text-align:center"><img class="mascot" src="jlo-box.webp" width="400" height="342" alt="" style="width:170px"></div>'}
+  ${theirs ? memberApps(theirs) : ''}
   ${first.map(section).join('')}
   ${tests.length ? '<section class="test-sec"><h2>My tests</h2><div id="mine"></div></section>' : ''}
   ${others.map(section).join('')}`;
@@ -1639,8 +1655,8 @@ async function viewOwner() {
   };
   for (const id of ['show', 'stage']) $$(`[data-${id}]`).forEach((b) => b.onclick = () => { ownerShow[id] = b.dataset[id]; applyFilters(); });
   applyFilters();
-  const act = async (path, body, msg) => { try { await api(path, { method: 'POST', body }); toast(msg); route(); } catch (e) { toast(e.message); } };
-  $$('[data-approve]').forEach((b) => b.onclick = () => act(`/api/admin/apps/${b.dataset.approve}/approve`, {}, 'Approved.'));
+  const act = async (path, body, msg) => { try { const d = await api(path, { method: 'POST', body }); toast(typeof msg === 'function' ? msg(d) : msg); route(); } catch (e) { toast(e.message); } };
+  $$('[data-approve]').forEach((b) => b.onclick = () => act(`/api/admin/apps/${b.dataset.approve}/approve`, {}, (d) => (d.emailed ? 'Approved, and the builder has been emailed.' : 'Approved. No email was sent.')));
   // Messages to a builder: the suggested wording, edited or not. The button locks while it sends, so nobody gets it twice.
   const message = (sel, path, field, done) => $$(sel).forEach((f) => f.onsubmit = async (ev) => {
     ev.preventDefault(); const btn = f.querySelector('button'); btn.disabled = true;
