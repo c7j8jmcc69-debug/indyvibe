@@ -223,6 +223,39 @@ function offerAgain(form, send) {
   };
 }
 
+// ---------- bot check (src/botcheck.js) ----------
+// Cloudflare's script loads only on the two forms that need it. Most people see nothing; a few get a box to tick.
+let botScript;
+const loadBot = () => (botScript ||= new Promise((ok, no) => {
+  const s = document.createElement('script'); s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+  s.onload = () => ok(window.turnstile); s.onerror = () => { botScript = null; s.remove(); no(new Error('blocked')); };
+  document.head.append(s);
+}));
+const BOT_WAIT = 60000; // long enough to tick the box
+const BOT_FAILED = 'We couldn\'t check that you\'re a person. If you use an ad blocker, turn it off for this page, then reload it.';
+// Gives a function that waits for a fresh pass. Each pass works once, so asking for another code gets a new one.
+function botCheck(form, action, key) {
+  if (!key) return async () => undefined;
+  const box = document.createElement('div'); form.after(box); // under the button, but outside the form: "Send a new code" needs it once the form is hidden
+  form.querySelector('button[type=submit]').insertAdjacentHTML('beforebegin', '<p class="small muted" style="margin:0">Cloudflare checks that you\'re a person, not a bot. <a href="../privacy.html#bot-check">How it works</a></p>');
+  let token = null; let failed = false; let wake = () => {}; let widget; let ts; let waiting = false; let ticking = false;
+  const show = () => { ticking = true; box.scrollIntoView({ block: 'center' }); toast('Tick the box to show you\'re a person.'); };
+  const set = (t, bad) => { token = t; failed = !!bad; wake(); };
+  const begin = () => loadBot().then((x) => { ts = x; if (!box.isConnected) return; widget = ts.render(box, { sitekey: key, action, appearance: 'interaction-only', theme: 'auto',
+    'before-interactive-callback': () => { box.style.margin = '16px 0'; if (waiting) show(); }, 'after-interactive-callback': () => { box.style.margin = ''; ticking = false; },
+    callback: (t) => set(t), 'expired-callback': () => set(null), 'error-callback': () => { set(null, true); return true; } }); }).catch(() => set(null, true));
+  begin();
+  return async () => {
+    if (failed) { failed = false; if (widget === undefined) begin(); else ts.reset(widget); }
+    const until = Date.now() + BOT_WAIT; waiting = true;
+    if (!token && box.offsetHeight > 20 && !ticking) show();
+    while (!token && !failed && Date.now() < until) await new Promise((ok) => { wake = ok; setTimeout(ok, 1000); });
+    const t = token; token = null; waiting = false; ticking = false;
+    if (!t) { failed = true; const e = new Error(BOT_FAILED); e.code = 'bot_check'; throw e; }
+    ts.reset(widget); return t;
+  };
+}
+
 // ---------- sign in ----------
 async function viewSignIn() {
   $('#top').hidden = true;
@@ -312,16 +345,18 @@ async function viewJoin() {
     <li><strong>Full membership:</strong> more apps, and more tests of them. You pay with credits, and earn one for each test you give that's rated 3 stars or more. Free members earn credits too, but only full members can spend them.</li></ul>
     <p class="small muted" style="margin:0">No card needed. Nothing starts charging later.</p></section>
   <p style="margin-top:16px">Already a member? <a href="#/signin">Sign in</a></p></div>`;
-  let email = '';
+  let email = ''; const pass = botCheck($('#j'), 'join', i.bot_key);
   $('#j-country').onchange = () => { const qc = $('#j-country').value === 'QC'; $('#j-qc').hidden = !qc; $('#j-go').disabled = qc; };
   $('#j').onsubmit = async (ev) => {
     ev.preventDefault(); email = $('#j-email').value.trim();
     const ask = { email, signup: { first_name: $('#j-name').value, devices: $$('[data-jd]').filter((c) => c.checked).map((c) => c.dataset.jd), country: $('#j-country').value, agree: $('#j-ok').checked } };
     const start = async () => {
-      const d = await api('/api/auth/start', { method: 'POST', body: ask });
+      const d = await api('/api/auth/start', { method: 'POST', body: { ...ask, bot: await pass() } });
       $('#j').hidden = true; $('#jc').hidden = false; $('#j-to').textContent = email; if (d.dev_code) $('#j-dev').textContent = `Development only: ${d.dev_code}`; $('#j-code').focus();
     };
+    $('#j-go').disabled = true; // the bot check can take a moment: one press, one code
     try { await start(); offerAgain($('#jc'), start); } catch (e) { if (e.code === 'email_failed') fieldError($('#j-email'), e.message); else toast(e.message); }
+    if ($('#j-go')) $('#j-go').disabled = $('#j-country').value === 'QC';
   };
   $('#jc').onsubmit = async (ev) => {
     ev.preventDefault();
@@ -373,7 +408,7 @@ async function viewTesters(_, params) {
     <div class="field"><label for="t-code">Code</label><input id="t-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"><p class="hint" id="t-dev"></p></div>
     <div class="row"><button type="submit">Join the list</button><button type="button" class="link" id="t-back">Change my details</button></div></form>
   <p style="margin-top:16px">Built an app yourself? <a href="#/join">Get it tested, free</a>.</p>`);
-  let email = '';
+  let email = ''; const pass = botCheck($('#t'), 'waiting-list', i.bot_key);
   const ints = $$('[data-ti]');
   ints.forEach((c) => c.onchange = () => { if (ints.filter((x) => x.checked).length > 5) { c.checked = false; toast('Pick up to 5 interests.'); } });
   const busy = async (form, fn) => { const b = form.querySelector('button[type=submit]'); b.disabled = true; try { await fn(); } catch (e) { toast(e.message); } finally { b.disabled = false; } };
@@ -381,7 +416,7 @@ async function viewTesters(_, params) {
     ev.preventDefault(); email = $('#t-email').value.trim();
     busy(ev.target, async () => {
       const d = await api('/api/panel/start', { method: 'POST', body: { email, first_name: $('#t-name').value, devices: $$('[data-td]').filter((c) => c.checked).map((c) => c.dataset.td),
-        age_band: $('#t-age').value, region: $('#t-region').value, work: $('#t-work').value, new_apps: $('#t-new').value, interests: ints.filter((c) => c.checked).map((c) => c.dataset.ti), adult_uk: $('#t-ok').checked } });
+        age_band: $('#t-age').value, region: $('#t-region').value, work: $('#t-work').value, new_apps: $('#t-new').value, interests: ints.filter((c) => c.checked).map((c) => c.dataset.ti), adult_uk: $('#t-ok').checked, bot: await pass() } });
       $('#t').hidden = true; $('#tc').hidden = false; $('#t-to').textContent = email; $('#t-dev').textContent = d.dev_code ? `Development only: ${d.dev_code}` : ''; $('#t-code').value = ''; $('#t-code').focus();
     });
   };
