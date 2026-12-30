@@ -57,7 +57,7 @@
     db.requests.unshift({ id: rid, app_id: app.id, first_test: 1, script: sampleScript(app), slots: 1, status: 'closed', created_at: iso(-3),
       assignments: [{ id: id('s'), status: 'delivered', tester_name: 'Sam', tester_about: '25–34, tries new apps every month', claimed_at: iso(-1), rating: null,
         recording: Object.assign({ id: id('v'), status: 'complete', path: 'browser', device_info: {}, start_offset_ms: 0 }, SAMPLE) }] });
-    db.mine.forEach(function (a) { if (a.status === 'delivered') { a.status = 'rated'; a.rating = { stars: 5, source: 'builder', note: 'Really clear. I could hear exactly where the tip confused you.' }; db.ledger.unshift({ created_at: iso(), delta: 1, label: 'Your test of ' + QUEUE[a.request_id].app.name + ' was rated 5 stars' }); } });
+    db.mine.forEach(function (a) { if (a.status === 'delivered') { a.status = 'rated'; a.played_at = iso(); a.rating = { stars: 5, source: 'builder', note: 'Really clear. I could hear exactly where the tip confused you.' }; db.ledger.unshift({ created_at: iso(), delta: 1, label: 'Your test of ' + QUEUE[a.request_id].app.name + ' was rated 5 stars' }); } });
     db.stage = 'arrived'; keep(); showSkip();
     if (location.hash === '#/build') window.dispatchEvent(new Event('hashchange')); else location.hash = '#/build';
   };
@@ -136,7 +136,10 @@
         return { request_id: k, app: QUEUE[k].app, minutes: 10, task_count: 3, task: objective(SCRIPT), intro: SCRIPT.intro, best_fit: QUEUE[k].best_fit, house: false }; }) }; }],
     ['POST', /^\/api\/queue\/([\w-]+)\/claim$/, function (m) { if (current()) fail(409, 'You already have a test in progress.'); var a = { id: id('s'), request_id: m[1], status: 'claimed', claimed_at: iso(), submit_by: iso(5), rating: null }; db.mine.unshift(a); return { assignment: briefing(a) }; }],
     ['GET', /^\/api\/assignments\/current$/, function () { var c = current(); return { assignment: c ? briefing(c) : null }; }],
-    ['GET', /^\/api\/assignments\/mine$/, function () { return { tests: db.mine.map(function (a) { return { id: a.id, app: QUEUE[a.request_id].app, status: a.status, claimed_at: a.claimed_at, rating: a.rating, recording: null }; }) }; }],
+    ['POST', /^\/api\/recordings\/([\w-]+)\/played$/, function (m) { var at = null; // the builder pressed play: as in the club, the first time is kept
+      db.requests.forEach(function (r) { r.assignments.forEach(function (a) { if (a.recording && a.recording.id === m[1]) at = a.recording.played_at = a.recording.played_at || iso(); }); });
+      if (!at) fail(404, 'Recording not found.'); return { played_at: at }; }],
+    ['GET', /^\/api\/assignments\/mine$/, function () { return { tests: db.mine.map(function (a) { return { id: a.id, app: QUEUE[a.request_id].app, status: a.status, claimed_at: a.claimed_at, rating: a.rating, recording: a.status === 'delivered' || a.status === 'rated' ? { status: 'pretend', deleted: false, played_at: a.played_at || null, play_unknown: false } : null }; }) }; }],
     ['GET', /^\/api\/assignments\/([\w-]+)$/, function (m) { var a = db.mine.filter(function (x) { return x.id === m[1]; })[0] || fail(404, 'Test not found.'); return { assignment: briefing(a) }; }],
     ['POST', /^\/api\/assignments\/([\w-]+)\/release$/, function (m) { db.mine.forEach(function (a) { if (a.id === m[1]) a.status = 'released'; }); return { ok: true }; }],
     ['POST', /^\/api\/assignments\/([\w-]+)\/rating$/, function (m, b) { db.requests.forEach(function (r) { r.assignments.forEach(function (a) { if (a.id === m[1]) { a.rating = { stars: b.stars, will_change: b.will_change, note: b.note }; a.status = 'rated'; } }); }); return b.stars >= 3 ? { credited: true } : { replaced: true }; }],

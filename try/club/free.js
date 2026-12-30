@@ -4,6 +4,8 @@
 
 const FREE_CHIP = { ready: ['info', 'To record'], uploading: ['warn', 'Upload not finished'], uploaded: ['warn', 'Write it up'], shared: ['ok', 'Link ready'], done: ['ok', 'Tested by a member'], expired: ['info', 'Deleted after 90 days'], resting: ['info', 'Paused by builder'] };
 const freeChip = (s) => `<span class="chip ${FREE_CHIP[s][0]}">${FREE_CHIP[s][1]}</span>`;
+// A link that's been sent says whether anyone has pressed play. Unknown for links sent before 30 Dec 2026, until someone does.
+const sharedChip = (t) => (t.status !== 'shared' || (!t.played_at && t.play_unknown) ? freeChip(t.status) : t.played_at ? '<span class="chip ok">Seen</span>' : '<span class="chip info">Not seen yet</span>');
 // Taps live on this device while recording, so a Safari tab that iOS closes and reopens carries on where it was.
 const freeRun = {
   key: (id) => `iv-free-${id}`,
@@ -25,7 +27,7 @@ async function viewFreeList() {
     <div class="field"><label for="f-link">Link to the app</label><input id="f-link" type="url" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="https://"><p class="hint">TestFlight, App Store, Google Play (testing or live) or website.</p></div>
     <div class="field"><label for="f-goal">What should a new user manage to do?</label><textarea id="f-goal" maxlength="400" aria-describedby="f-goal-h"></textarea><p class="hint" id="f-goal-h">A goal, not the buttons to press. For example: "Set up a reminder to water a basil plant every 3 days."</p></div>
     <button type="submit">Add test</button></form>
-  <section class="card"><h2>Other tests (${rest.length})</h2>${rest.length ? `<ul class="list">${rest.map((t) => `<li class="row spread"><div><a href="#/free/${t.id}"><strong>${esc(t.app_name)}</strong></a><div class="small muted">Added ${fmtDate(t.created_at)}</div></div>${freeChip(t.status)}</li>`).join('')}</ul>` : '<p class="muted">None yet.</p>'}</section>`;
+  <section class="card"><h2>Other tests (${rest.length})</h2>${rest.length ? `<ul class="list">${rest.map((t) => `<li class="row spread"><div><a href="#/free/${t.id}"><strong>${esc(t.app_name)}</strong></a><div class="small muted">Added ${fmtDate(t.created_at)}${t.played_at ? ` · first played ${fmtDate(t.played_at)}` : ''}</div></div>${sharedChip(t)}</li>`).join('')}</ul>` : '<p class="muted">None yet.</p>'}</section>`;
   $('#ff').onsubmit = async (ev) => {
     ev.preventDefault();
     try { const { test } = await api('/api/free', { method: 'POST', body: { app_name: $('#f-name').value, link: $('#f-link').value, goal: $('#f-goal').value } }); location.hash = `#/free/${test.id}`; }
@@ -208,7 +210,7 @@ function freeAiCard(t) {
 function freeReview(t) {
   let points = t.points; let offset = t.start_offset_ms; let saving = Promise.resolve();
   const shared = t.status === 'shared';
-  main.innerHTML = `${freeHead(t)}<p>${freeChip(t.status)}</p>
+  main.innerHTML = `${freeHead(t)}<p>${sharedChip(t)}</p>
   <video id="fv" controls playsinline preload="metadata" src="/api/free/${t.id}/video"></video>
   ${t.marks.length ? '<p class="small muted" style="margin-top:8px">Times off? Pause where you tapped Start, then <button class="link" id="fsync">line them up from here</button></p>' : ''}
   <section class="card" style="margin-top:16px"><div class="row spread"><h2>Where you got stuck</h2><button class="secondary" id="fadd">Add one here</button></div>
@@ -216,6 +218,7 @@ function freeReview(t) {
   ${freeAiCard(t)}
   <section class="card"><label for="fworked">What worked?</label><textarea id="fworked" maxlength="500">${esc(t.worked)}</textarea></section>
   <section class="card stack" id="fshare">${shared ? `<h2>${t.builder ? 'Sent' : 'Send it'}</h2><p>${t.builder ? `We've emailed ${esc(t.builder)} the link.` : 'The builder can watch with this link, no sign-in.'}</p>
+    ${t.played_at ? `<p class="small">First played ${fmtDate(t.played_at)}. Anyone with the link can play it, so it may not have been ${t.builder ? esc(t.builder) : 'the builder'}.</p>` : t.play_unknown ? '' : '<p class="small">Nobody has pressed play yet.</p>'}
     <div class="row"><button class="lime" id="fcopy">Copy message</button><a class="btn secondary" href="${esc(t.share_path)}" target="_blank" rel="noopener">See their page</a></div>`
     : `<h2>${t.builder ? `Send it to ${esc(t.builder)}` : 'Make the builder\'s link'}</h2><label class="check"><input type="checkbox" id="fok"> I've checked nothing private shows in the video</label><button class="lime" id="fmake" disabled>${t.builder ? `Email it to ${esc(t.builder)}` : 'Make the link'}</button>`}</section>`;
   const v = $('#fv');

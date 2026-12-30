@@ -861,6 +861,7 @@ async function viewResults(m) {
   // One recording at a time, starting with the first they haven't watched. The rest are a press away (owner, 28 Dec 2026).
   const isNew = (a) => !a.rating && !a.practice;
   const ready = d.assignments.filter((a) => a.recording && ['delivered', 'rated'].includes(a.status)).sort((a, b) => isNew(b) - isNew(a));
+  for (const a of ready) a.tell = r.mine !== false && !a.practice; // the tester sees when they first press play, so say so
   const stuckOn = (a) => a.recording.markers.some((x) => x.kind === 'stuck'); const fresh = ready.filter(isNew).length;
   const compare = ready.length > 1 ? easeAcross(tasks, ready) : '';
   const wait = !ready.length && !app.resting && !state.me.is_owner && ['open', 'pending_review'].includes(r.status);
@@ -901,6 +902,7 @@ async function viewResults(m) {
   };
   $$('[data-block]').forEach((b) => b.onclick = () => blockDialog(b.dataset.block, b.dataset.name));
 }
+const playedLine = (a) => (a.recording.played_at ? `${a.tester_name} can see that you first pressed play on ${fmtDate(a.recording.played_at)}.` : `When you press play, ${a.tester_name} sees that you've started watching.`);
 async function blockDialog(assignmentId, name) {
   if (!confirm(`Never match you with ${name} again? Neither of you will see the other's tests. They aren't told.`)) return;
   try { await api('/api/blocks', { method: 'POST', body: { assignment_id: assignmentId } }); toast(`Done. You won't be matched with ${name} again.`); }
@@ -927,6 +929,7 @@ function resultCard(a, tasks, script, r1, folded = false) { // r1: a free first 
     ${a.tester_about ? `<p class="small">About ${esc(a.tester_name)}: ${esc(a.tester_about)}</p>` : ''}
     <p class="small muted">${fmtTime(rec.duration_ms)} long · recorded ${rec.path === 'ios' ? 'on iPhone' : rec.path === 'browser' ? 'in the browser' : 'and uploaded'}${deviceLabel(rec.device_info) && !(rec.path === 'ios' && deviceLabel(rec.device_info) === 'iPhone') ? ` (${esc(deviceLabel(rec.device_info))})` : ''} · ${stuck.length ? `<strong>got stuck ${stuck.length} time${stuck.length > 1 ? 's' : ''}</strong>` : 'never pressed "I\'m stuck"'}</p>
     <video id="v-${a.id}" controls playsinline preload="${folded ? 'none' : 'metadata'}" src="sample-test.mp4"></video>
+    ${a.tell ? `<p class="small" id="pl-${a.id}">${esc(playedLine(a))}</p>` : ''}
     <div class="timeline" id="tl-${a.id}" aria-label="Tasks on the timeline"></div>
     <p class="hint">Each block is a task. Red lines are where they pressed "I'm stuck". Select one to jump there.</p>
     <table><thead><tr><th>Task</th><th>How easy</th><th>Jump to</th></tr></thead><tbody>
@@ -973,6 +976,10 @@ function wirePlayer(a, tasks) {
   $$('[data-t]', tl).forEach((b) => b.onclick = () => jump(Number(b.dataset.t)));
   $$(`[data-jump="${a.id}"]`).forEach((b) => b.onclick = () => { jump(Number(b.dataset.t)); v.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
   v.addEventListener('loadedmetadata', () => { if (rec.start_offset_ms) v.currentTime = rec.start_offset_ms / 1000; }, { once: true });
+  if (a.tell) v.addEventListener('play', async () => { // if this fails, the line stays as it was and the next press tries again
+    if (rec.played_at) return;
+    try { rec.played_at = (await api(`/api/recordings/${rec.id}/played`, { method: 'POST' })).played_at; $(`#pl-${a.id}`).textContent = playedLine(a); } catch { /* nothing to show */ }
+  });
   v.addEventListener('timeupdate', () => { $('.head', tl).style.left = `${Math.min(100, (v.currentTime * 1000 / total) * 100)}%`; });
   const f = $(`[data-rate="${a.id}"]`);
   if (f) {
@@ -1019,6 +1026,14 @@ const MEMBER_APP = {
 const memberApps = (apps) => `<section class="test-sec" id="member-apps"><h2>Members' approved apps</h2><p class="small muted">Only you see this list.</p>${apps.length ? `<ul class="records">${apps.map((a) => { const [cls, label, line] = MEMBER_APP[a.state];
   return `<li class="app-row record"><div class="app-head"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong>${tagline(a)}<br><span class="small muted">${esc(a.platform_label)} · ${esc(a.category)} · by ${esc(a.builder)}</span></div></div><div class="app-acts"><span class="chip ${cls}">${label}</span></div></div>
     <div class="row spread test-row"><span class="small">${line(a)}${a.not_offered ? ` You can't take it: ${esc(a.not_offered)}.` : ''}</span><a class="small" href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(a.name)}">Open the app</a></div></li>`; }).join('')}</ul>` : '<div class="card"><p class="empty">No members\' apps are approved yet.</p></div>'}</section>`;
+// What the tester is told about the builder watching. Null when we can't know: opened before 30 Dec 2026, or in the iPhone app.
+function seenBy(t) {
+  const r = t.recording; if (!r || r.deleted || !['delivered', 'rated'].includes(t.status)) return null;
+  if (r.played_at) return { chip: '<span class="chip ok">Seen</span>', line: `The builder first pressed play on ${fmtDate(r.played_at)}.` };
+  if (r.play_unknown || (t.rating && t.rating.source !== 'builder')) return null;
+  return t.rating ? { line: 'The builder rated this without playing it here.' }
+    : { chip: '<span class="chip info">Not seen yet</span>', line: 'The builder hasn\'t pressed play yet. If your test passed our checks and nobody rates it within 7 days, you still earn your credit.' };
+}
 async function viewQueue() {
   const [lap, ph, an, { tests }] = await Promise.all([...['laptop', 'iphone', 'android'].map((d) => api(`/api/queue?device=${d}`)), api('/api/assignments/mine')]);
   const theirs = state.me.is_owner ? (await api('/api/admin/member-apps')).apps : null;
@@ -1053,11 +1068,11 @@ async function viewQueue() {
     try { const { assignment } = await api(`/api/queue/${b.dataset.claim}/claim`, { method: 'POST' }); location.hash = `#/do/${assignment.id}`; } catch (e) { toast(e.message); route(); }
   });
   if (cur) $('#giveback').onclick = async () => { if (confirm('Give this test back so someone else can take it?')) { await api(`/api/assignments/${cur.id}/release`, { method: 'POST' }); toast('Given back.'); route(); } };
-  if (tests.length) $('#mine').innerHTML = `<ul class="records">${tests.map((t) => { const body = `${t.rating && t.rating.stars < 3 ? (t.rating.appeal_status ? `<p class="small muted">${{ open: 'Your appeal is with Indy Vibe (we reply within 5 working days).', upheld: 'Your appeal was upheld: credit added.', declined: 'Your appeal was looked at, and the rating stands.', withdrawn: 'Your appeal closed when you deleted the recording, so the rating stands.' }[t.rating.appeal_status]}</p>`
+  if (tests.length) $('#mine').innerHTML = `<ul class="records">${tests.map((t) => { const seen = seenBy(t); const body = `${t.rating && t.rating.stars < 3 ? (t.rating.appeal_status ? `<p class="small muted">${{ open: 'Your appeal is with Indy Vibe (we reply within 5 working days).', upheld: 'Your appeal was upheld: credit added.', declined: 'Your appeal was looked at, and the rating stands.', withdrawn: 'Your appeal closed when you deleted the recording, so the rating stands.' }[t.rating.appeal_status]}</p>`
       : t.recording?.deleted ? '' : `<p class="small"><button class="link" data-appeal="${t.id}">This rating isn't fair: ask Indy Vibe to look</button></p>`) : ''}
     ${['delivered', 'rated'].includes(t.status) ? `<p class="small"><button class="link" data-block="${t.id}" data-name="this builder">Don't match me with this builder again</button></p>` : ''}
     ${t.recording && t.recording.status === 'complete' && !t.recording.deleted ? `<p class="small"><button class="link" data-delrec="${t.recording.id}" data-appeal-open="${t.rating?.appeal_status === 'open' ? 1 : ''}">Delete my recording</button></p>` : t.recording?.deleted ? '<p class="small muted">Recording deleted.</p>' : ''}`.trim();
-    return `<li class="app-row record${body || t.rating?.note ? '' : ' bare'}"><div class="app-head"><div class="with-icon">${appIcon(t.app)}<div><strong>${esc(t.app.name)}</strong><br><span class="small muted">Taken ${fmtDate(t.claimed_at)}</span></div></div><div class="app-acts">${t.rating ? `<span class="chip ${t.rating.stars >= 3 ? 'ok' : 'bad'}">${t.rating.source === 'auto_7_days' ? 'Not rated in 7 days: credit earned' : `${t.rating.stars} star${t.rating.stars > 1 ? 's' : ''}`}</span>` : chip(t.status)}</div></div>${body || t.rating?.note ? `<div class="mine-body">${t.rating?.note ? `<p class="small"><strong>The builder said:</strong> "${esc(t.rating.note)}"</p>` : ''}${body ? `<div class="mine-acts">${body}</div>` : ''}</div>` : ''}</li>`; }).join('')}</ul>`;
+    return `<li class="app-row record${body || t.rating?.note ? '' : ' bare'}"><div class="app-head"><div class="with-icon">${appIcon(t.app)}<div><strong>${esc(t.app.name)}</strong><br><span class="small muted">Taken ${fmtDate(t.claimed_at)}</span></div></div><div class="app-acts">${t.rating ? `<span class="chip ${t.rating.stars >= 3 ? 'ok' : 'bad'}">${t.rating.source === 'auto_7_days' ? 'Not rated in 7 days: credit earned' : `${t.rating.stars} star${t.rating.stars > 1 ? 's' : ''}`}</span>` : seen?.chip || chip(t.status)}</div></div>${body || t.rating?.note ? `<div class="mine-body">${seen ? `<p class="small">${seen.line}</p>` : ''}${t.rating?.note ? `<p class="small"><strong>The builder said:</strong> "${esc(t.rating.note)}"</p>` : ''}${body ? `<div class="mine-acts">${body}</div>` : ''}</div>` : ''}</li>`; }).join('')}</ul>`;
   $$('[data-delrec]').forEach((b) => b.onclick = async () => {
     if (!confirm(b.dataset.appealOpen ? 'Your appeal is still open. Without the recording Indy Vibe can\'t check it, so the rating will stand. Delete it anyway? This can\'t be undone.' : 'Delete this recording for good? The builder can no longer watch it, and it can\'t be undone. Any credit you earned stays. If the builder hasn\'t watched it yet, the test no longer counts and earns no credit.')) return;
     try { await api(`/api/recordings/${b.dataset.delrec}`, { method: 'DELETE' }); toast('Recording deleted.'); route(); } catch (e) { toast(e.message); }
