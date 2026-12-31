@@ -9,6 +9,10 @@ const main = $('#main');
 const state = { me: null, balance: 0 };
 const fmtTime = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const fmtDate = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+// The deadline that applies now. A test that isn't started within 48 hours goes back on the list (src/cron.js), and for a phone
+// test the club only knows it's started when the file arrives (owner, 31 Dec 2026).
+const dueLine = (a) => (a.status !== 'claimed' || a.start_by >= a.submit_by ? `Send it by ${fmtDate(a.submit_by)}`
+  : a.app.platform === 'web_desktop' ? `Start recording by ${fmtDate(a.start_by)} and send it by ${fmtDate(a.submit_by)}` : `Upload your recording by ${fmtDate(a.start_by)}`);
 const mb = (b) => `${(b / 1048576).toFixed(1)} MB`;
 // "iPhone18,2" or a full user-agent string mean nothing to a builder: show the device or browser by name.
 function deviceLabel(info) {
@@ -939,7 +943,7 @@ async function nextStep(box) {
   if (!lists || !box.isConnected) return;
   const cur = lists.find((l) => l.current)?.current; const n = new Set(lists.flatMap((l) => l.items.map((i) => i.request_id))).size;
   const card = (h, p, href, label) => { box.innerHTML = `<section class="card next-step"><img class="mascot" src="indy-headphones.webp" width="272" height="400" alt=""><div class="stack"><h2>${h}</h2><p>${p}</p><p><a class="btn" href="${href}">${label}</a></p></div></section>`; };
-  if (cur) card('While you wait, finish your test', `You've started testing ${esc(cur.app.name)}. Send it by ${fmtDate(cur.submit_by)}.`, `#/do/${cur.id}`, 'Carry on');
+  if (cur) card('While you wait, finish your test', `You've started testing ${esc(cur.app.name)}. ${dueLine(cur)}.`, `#/do/${cur.id}`, 'Carry on');
   else if (n) card('While you wait, test someone else\'s app', `${n === 1 ? '1 app is' : `${n} apps are`} ready to test now. It takes 8 to 20 minutes, and a test rated 3 stars or more earns you 1 credit${isFree() ? ', which we keep for when you become a full member' : ' for another test of your own'}.`, '#/test', 'Choose an app to test');
   else if (devices.length < 3) card('Got another phone or a laptop?', 'There\'s nothing to test on your devices right now. Tell us what else you have, and you may see more tests. Each good one earns you 1 credit.', '#/account', 'Add a device');
   else card('Nothing to test right now', 'New tests arrive as members ask for them. Each good one earns you 1 credit.', '#/build', 'Back to your apps');
@@ -1163,7 +1167,7 @@ async function viewQueue() {
   ${state.me.is_owner ? '<p class="note">Your own apps aren\'t listed here. <button class="link" id="pv-start">View as a free tester</button> to see what others see.</p>' : ''}
   <h1>Test an app, earn a credit</h1>
   <p class="muted">Each test takes 8 to 20 minutes. Think out loud the whole time. If the builder rates it 3 stars or more, you earn 1 credit to spend on a test of your own app.${isFree() ? ' <strong>If you add an app, your first one also opens its free test.</strong> Spending credits needs full membership; until then we keep them for you.' : ''}</p>
-  ${cur ? `<section class="card"><h2>Your test in progress</h2><div class="with-icon" style="margin:12px 0">${appIcon(cur.app)}<p style="margin:0"><strong>${esc(cur.app.name)}</strong><br>Send it by ${fmtDate(cur.submit_by)}</p></div>
+  ${cur ? `<section class="card"><h2>Your test in progress</h2><div class="with-icon" style="margin:12px 0">${appIcon(cur.app)}<p style="margin:0"><strong>${esc(cur.app.name)}</strong><br>${dueLine(cur)}</p></div>
     <div class="row">${cur.app.platform === 'web_desktop' ? `<a class="btn" href="#/do/${cur.id}">Carry on</a>` : `<a class="btn" href="#/do/${cur.id}">Details and file upload</a>`}<button class="link" id="giveback">Give it back</button></div></section>` : ''}
   ${cur || lap.items.length || ph.items.length || an.items.length ? '' : '<div style="text-align:center"><img class="mascot" src="jlo-box.webp" width="400" height="342" alt="" style="width:170px"></div>'}
   ${theirs ? memberApps(theirs) : ''}
@@ -1339,7 +1343,7 @@ async function viewDoTest(m, params) {
   // --- step 1: briefing
   const brief = () => {
     main.innerHTML = `<p><a href="#/test">← Tests</a></p>${step(0)}
-    <h1>${esc(a.app.name)}</h1><p class="muted">${esc(a.app.platform_label)} · about ${a.minutes} minutes · send by ${fmtDate(a.submit_by)}</p>
+    <h1>${esc(a.app.name)}</h1><p class="muted">${esc(a.app.platform_label)} · about ${a.minutes} minutes</p><p><strong>${dueLine(a)}.</strong> After that, someone else can take it.</p>
     ${a.app.platform_label.startsWith('Prototype') ? '<p class="note"><strong>This is a prototype, not a finished app.</strong> Some buttons won\'t do anything. When that happens, say what you expected, then carry on.</p>' : ''}
     <div class="grid two" style="align-items:start">
     <section class="card stack"><h2>The situation</h2><p>${esc(a.script.intro)}</p>

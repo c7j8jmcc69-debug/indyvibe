@@ -38,7 +38,7 @@
 
   var current = function () { return db.mine.filter(function (a) { return ['claimed', 'recording'].indexOf(a.status) >= 0; })[0]; };
   var briefing = function (a) { var q = QUEUE[a.request_id];
-    return { id: a.id, request_id: a.request_id, status: a.status, claimed_at: a.claimed_at, submit_by: a.submit_by, minutes: 10, script: SCRIPT, on_hold: false, app: Object.assign({ link: LINK }, q.app) }; };
+    return { id: a.id, request_id: a.request_id, status: a.status, claimed_at: a.claimed_at, start_by: a.start_by || a.submit_by, submit_by: a.submit_by, minutes: 10, script: SCRIPT, on_hold: false, app: Object.assign({ link: LINK }, q.app) }; };
   var firstApp = function () { return db.apps[0]; };
   var firstTest = function (app) {
     if (app !== firstApp()) return null;
@@ -159,7 +159,7 @@
     ['GET', /^\/api\/queue$/, function (m, b, q) { var d = q.get('device'); var cur = current(); var taken = db.mine.filter(function (a) { return a.status !== 'released'; }).map(function (a) { return a.request_id; });
       return { current: cur ? briefing(cur) : null, items: db.me.devices.indexOf(d) < 0 ? [] : Object.keys(QUEUE).filter(function (k) { return QUEUE[k].devices.indexOf(d) >= 0 && taken.indexOf(k) < 0; }).map(function (k) {
         return { request_id: k, app: QUEUE[k].app, minutes: 10, task_count: 3, task: objective(SCRIPT), intro: SCRIPT.intro, best_fit: QUEUE[k].best_fit, house: false }; }) }; }],
-    ['POST', /^\/api\/queue\/([\w-]+)\/claim$/, function (m) { if (current()) fail(409, 'You already have a test in progress.'); var a = { id: id('s'), request_id: m[1], status: 'claimed', claimed_at: iso(), submit_by: iso(5), rating: null }; db.mine.unshift(a); return { assignment: briefing(a) }; }],
+    ['POST', /^\/api\/queue\/([\w-]+)\/claim$/, function (m) { if (current()) fail(409, 'You already have a test in progress.'); var a = { id: id('s'), request_id: m[1], status: 'claimed', claimed_at: iso(), start_by: iso(2), submit_by: iso(5), rating: null }; db.mine.unshift(a); return { assignment: briefing(a) }; }],
     ['GET', /^\/api\/assignments\/current$/, function () { var c = current(); return { assignment: c ? briefing(c) : null }; }],
     ['POST', /^\/api\/recordings\/([\w-]+)\/played$/, function (m) { var at = null; // the builder pressed play: as in the club, the first time is kept
       db.requests.forEach(function (r) { r.assignments.forEach(function (a) { if (a.recording && a.recording.id === m[1]) at = a.recording.played_at = a.recording.played_at || iso(); }); });
