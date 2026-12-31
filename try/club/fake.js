@@ -10,7 +10,7 @@
   var keep = function () { try { sessionStorage.setItem(T.KEY, JSON.stringify(db)); } catch (e) { /* private browsing */ } };
   var id = function (p) { db.n += 1; return p + '_try' + db.n; };
   var balance = function () { return db.ledger.reduce(function (t, l) { return t + l.delta; }, 0); };
-  var fail = function (status, error) { throw { status: status, error: error }; };
+  var fail = function (status, error, code) { throw { status: status, error: error, code: code }; };
 
   // Apps waiting for a tester. Both open the same made-up website.
   var LINK = new URL('demo/tip-split/index.html', T.root && location.origin + T.root).href;
@@ -49,7 +49,7 @@
   };
   // Their app has had its free test and nothing else is open, so members can say they'd test it next.
   var notOpen = function (a) { var rs = db.requests.filter(function (r) { return r.app_id === a.id; }); return !a.resting && a.status === 'approved' && rs.length > 0 && !rs.some(function (r) { return r.status === 'open'; }); };
-  var appOut = function (a) { return Object.assign({ not_open: notOpen(a), listed: false, interest: a.listed && notOpen(a) ? 2 : 0, icon: null, tagline: null, goal: null, resting: false, tests_done: db.requests.filter(function (r) { return r.app_id === a.id; }).reduce(function (t, r) { return t + r.assignments.length; }, 0), tests_coming: db.requests.filter(function (r) { return r.app_id === a.id && r.status === 'open' && !r.first_test; }).reduce(function (t, r) { return t + Math.max(0, r.slots - r.assignments.length); }, 0), first_test: firstTest(a) }, a); };
+  var appOut = function (a) { return Object.assign({ not_open: notOpen(a), listed: false, interest: a.listed && notOpen(a) ? 2 : 0, icon: null, tagline: null, goal: null, steps: [], price: '', resting: false, tests_done: db.requests.filter(function (r) { return r.app_id === a.id; }).reduce(function (t, r) { return t + r.assignments.length; }, 0), tests_coming: db.requests.filter(function (r) { return r.app_id === a.id && r.status === 'open' && !r.first_test; }).reduce(function (t, r) { return t + Math.max(0, r.slots - r.assignments.length); }, 0), first_test: firstTest(a) }, a); };
   // A test is named after the builder's own main task, as in the club's src/club.js.
   var objective = function (s) { var own = s.tasks.filter(function (x) { return !/^\s*(before you tap or click anything|when did you last)\b/i.test(x.goal); });
     return (own.filter(function (x) { return x.ask_ease; })[0] || own[0] || s.tasks[0] || {}).goal || ''; };
@@ -100,18 +100,35 @@
   };
   document.addEventListener('change', function (ev) { if (ev.target.classList && ev.target.classList.contains('bc')) setTimeout(ready, 0); });
 
+  var addApp = function (b) {
+    var a = { id: id('a'), name: String(b.name || '').trim(), platform: b.platform, platform_label: b.prototype ? LABEL[b.platform].replace('Website', 'Prototype') : LABEL[b.platform], category: b.category, link: b.link, tagline: b.tagline || null, listed: !!b.listed, goal: b.goal, steps: b.steps || [], price: b.price || '', status: 'pending', created_at: iso() };
+    db.apps.push(a); return a; };
+  // The real club asks an AI whether the task is clear. Here a few vague openings stand in for it.
+  var checkTask = function (m, b) { var g = String(b.goal || '').trim();
+    return g.split(/\s+/).length > 3 && !/^(see|understand|look at|look around|try|explore|check it|test|use|play around)\b/i.test(g) ? { ok: true }
+      : { ok: false, why: 'vague', problem: 'A tester wouldn\'t know what to do, or when they\'ve finished.', suggestion: 'Find out what ' + (String(b.name || '').trim() || 'this app') + ' does and who it\'s for, then do the first thing you\'d use it for.' }; };
+  // The real club's AI writes these from the app's page. Here they're put together from the name and the one line.
+  var GUESS = [[/money|bill|budget|spend|sav(e|ing)|invoice|tax/i, 'Finance'], [/run|gym|workout|sleep|health|fit|calm|habit/i, 'Health & Fitness'], [/learn|teach|language|study|quiz/i, 'Education'], [/game|play|puzzle/i, 'Games'], [/task|plan|note|calendar|team|remind/i, 'Productivity']];
+  var draft = function (m, b) { var n = String(b.name || '').trim(); var line = String(b.line || '').trim(); if (!line) fail(400, 'Write one line first. It doesn\'t have to be perfect.', 'need_line');
+    var hit = GUESS.filter(function (g) { return g[0].test(n + ' ' + line); })[0];
+    return { ideas: ['A friend told you about ' + n + ': "' + line + '" Get it to do that for you, and stop when you\'re sure it worked.', 'You\'ve just heard about ' + n + ' from a friend. Get yourself set up, and stop when you know what to do first.', 'Do the main thing ' + n + ' is for, and stop when you\'re sure it worked.'], category: hit ? hit[1] : null }; };
+
   var routes = [
-    ['GET', /^\/api\/info$/, function () { return { beta: false, club_opens: '2027-04-30T00:00:00.000Z', signups: true }; }],
+    ['GET', /^\/api\/start\/find$/, function (m, b, q) { return q.get('q') ? T.match(q.get('q')) : { apps: [] }; }],
+    ['POST', /^\/api\/start\/draft$/, draft],
+    ['POST', /^\/api\/start\/check-task$/, checkTask],
+    ['GET', /^\/api\/info$/, function () { return { beta: false, club_opens: '2027-04-30T00:00:00.000Z', signups: true, start: true }; }],
     ['POST', /^\/api\/auth\/start$/, function (m, b) {
       if (!/^\S+@\S+\.\S+$/.test(String(b.email || '').trim())) fail(400, 'That email address doesn\'t look right.');
-      if (b.signup) { if (!String(b.signup.first_name || '').trim()) fail(400, 'Add your first name.'); if (!b.signup.agree) fail(400, 'Tick the box to accept the terms.'); if (!b.signup.devices.length) fail(400, 'Tick at least one thing you can test on.');
-        db.pending = { first_name: b.signup.first_name.trim(), devices: b.signup.devices }; }
+      if (b.signup) { if (!String(b.signup.first_name || '').trim()) fail(400, 'Add your first name.'); if (!b.signup.agree) fail(400, 'Tick the box to accept the terms.'); if (!b.signup.app && !b.signup.devices.length) fail(400, 'Tick at least one thing you can test on.');
+        db.pending = { first_name: b.signup.first_name.trim(), devices: b.signup.devices, app: b.signup.app }; }
       setTimeout(function () { ['j-dev', 'devcode'].forEach(function (x) { var p = document.getElementById(x); if (p) { p.hidden = false; p.textContent = 'Practice copy: no email is sent. Your code is 123456.'; } }); }, 50);
       return { ok: true }; }],
     ['POST', /^\/api\/auth\/verify$/, function (m, b) {
-      if (String(b.code).trim() !== '123456') fail(400, 'That code isn\'t right. In this practice copy it\'s always 123456.');
+      if (String(b.code).trim() !== '123456') fail(400, 'That code isn\'t right. In this practice copy it\'s always 123456.', 'bad_code');
       if (!db.me) { var p = db.pending || { first_name: 'Pat', devices: ['iphone', 'laptop'] };
-        db.me = { id: 'm_try', email: String(b.email).trim(), first_name: p.first_name, devices: p.devices, plan: db.paid ? 'member' : 'free', founding: !!db.paid, is_owner: false, membership_ends_at: null }; }
+        db.me = { id: 'm_try', email: String(b.email).trim(), first_name: p.first_name, devices: p.devices, plan: db.paid ? 'member' : 'free', founding: !!db.paid, is_owner: false, membership_ends_at: null };
+        if (p.app && !db.apps.length) addApp(p.app); } // it came with the sign-up, as in the club
       db.out = false; return { ok: true }; }],
     ['POST', /^\/api\/auth\/logout$/, function () { db.out = true; return { ok: true }; }],
     ['GET', /^\/api\/me$/, function () { return { member: db.me, balance: balance(), profile: db.profile }; }],
@@ -119,14 +136,10 @@
     ['DELETE', /^\/api\/me$/, function () { db = fresh(); return { ok: true }; }],
     ['GET', /^\/api\/apps$/, function () { return { apps: db.apps.map(appOut), first_used: db.requests.some(function (r) { return r.first_test; }) }; }],
     ['POST', /^\/api\/apps$/, function (m, b) {
-      if (db.me.plan === 'free' && db.apps.length) fail(403, 'Free membership includes one app. Full membership adds more.');
-      var a = { id: id('a'), name: b.name.trim(), platform: b.platform, platform_label: b.prototype ? LABEL[b.platform].replace('Website', 'Prototype') : LABEL[b.platform], category: b.category, link: b.link, tagline: b.tagline || null, listed: !!b.listed, goal: b.goal, status: 'pending', created_at: iso() };
-      db.apps.push(a); return { app: appOut(a) }; }],
-    // The real club asks an AI whether the task is clear. Here a few vague openings stand in for it.
-    ['POST', /^\/api\/apps\/check-task$/, function (m, b) { var g = String(b.goal || '').trim();
-      return g.split(/\s+/).length > 3 && !/^(see|understand|look at|look around|try|explore|check it|test|use|play around)\b/i.test(g) ? { ok: true }
-        : { ok: false, why: 'vague', problem: 'A tester wouldn\'t know what to do, or when they\'ve finished.', suggestion: 'Find out what ' + (String(b.name || '').trim() || 'this app') + ' does and who it\'s for, then do the first thing you\'d use it for.' }; }],
-    ['PUT', /^\/api\/apps\/([\w-]+)$/, function (m, b) { var a = findApp(m[1]); ['name', 'category', 'link'].forEach(function (k) { if (b[k]) a[k] = b[k]; }); if ('tagline' in b) a.tagline = b.tagline || null; if ('listed' in b) a.listed = !!b.listed; if ('goal' in b) a.goal = b.goal; return { app: appOut(a) }; }],
+      if (db.me.plan === 'free' && db.apps.length) fail(403, 'Free membership includes one app. Full membership adds more.', 'one_app');
+      return { app: appOut(addApp(b)) }; }],
+    ['POST', /^\/api\/apps\/check-task$/, checkTask],
+    ['PUT', /^\/api\/apps\/([\w-]+)$/, function (m, b) { var a = findApp(m[1]); ['name', 'category', 'link'].forEach(function (k) { if (b[k]) a[k] = b[k]; }); if ('tagline' in b) a.tagline = b.tagline || null; if ('listed' in b) a.listed = !!b.listed; if ('goal' in b) a.goal = b.goal; if ('steps' in b) a.steps = b.steps.filter(function (x) { return x.trim(); }); if ('price' in b) a.price = b.price; return { app: appOut(a) }; }],
     ['POST', /^\/api\/apps\/([\w-]+)\/(pause|resume)$/, function (m) { findApp(m[1]).resting = m[2] === 'pause'; return { ok: true }; }],
     ['PUT', /^\/api\/apps\/([\w-]+)\/icon$/, function () { return { ok: true }; }],
     ['DELETE', /^\/api\/apps\/([\w-]+)$/, function (m) { db.apps = db.apps.filter(function (a) { return a.id !== m[1]; }); return { released: 0 }; }],
@@ -167,11 +180,11 @@
     if (u.pathname.indexOf('/api/') !== 0) return Promise.reject(new TypeError('Switched off in the practice copy'));
     return new Promise(function (ok) { setTimeout(function () {
       try {
-        if (!/^\/api\/(info|auth\/)/.test(u.pathname) && (!db.me || db.out)) { ok(answer(401, { error: 'Sign in first.' })); return; }
+        if (!/^\/api\/(info|auth\/|start\/)/.test(u.pathname) && (!db.me || db.out)) { ok(answer(401, { error: 'Sign in first.' })); return; }
         var body = {}; if (opts && typeof opts.body === 'string') body = JSON.parse(opts.body);
         for (var i = 0; i < routes.length; i++) { var m = routes[i][0] === method && routes[i][1].exec(u.pathname); if (m) { var out = routes[i][2](m, body, u.searchParams); keep(); showSkip(); ok(answer(200, out)); return; } }
         ok(answer(404, { error: 'That part isn\'t in the practice copy.' }));
-      } catch (e) { ok(e && e.status ? answer(e.status, { error: e.error }) : answer(500, { error: 'Something went wrong in the practice copy.' })); if (!e || !e.status) console.error(e); }
+      } catch (e) { ok(e && e.status ? answer(e.status, { error: e.error, code: e.code }) : answer(500, { error: 'Something went wrong in the practice copy.' })); if (!e || !e.status) console.error(e); }
     }, 120); });
   };
   window.XMLHttpRequest = function () { throw new TypeError('Switched off in the practice copy'); };

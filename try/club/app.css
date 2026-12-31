@@ -164,3 +164,34 @@ input:disabled, textarea:disabled { background: var(--line); color: var(--muted)
 .err { color: var(--bad); font-weight: 600; font-size: .9rem; margin: 6px 0 0; } [aria-invalid=true] { border-color: var(--bad) !important; } #goal-check .note { margin-top: 12px; } #goal-check .note > p { margin: 0 0 8px; }
 .pick .row { gap: 8px; margin-top: 12px; } .pick button { min-height: 44px; padding: 8px 14px; } .pick button[aria-pressed=true] { background: var(--lime); color: #16130F; border-color: var(--lime); }
 .ease, .ease ul { list-style: none; padding: 0; margin: 0; } .ease > li { padding: 14px 0; border-top: 1px solid var(--line); } .ease > li:first-child { border-top: 0; } .ease > li:last-child { padding-bottom: 0; } .ease p { margin: 0 0 8px; } .ease ul { gap: 8px; } .ease .chip { white-space: normal; }
+
+/* New onboarding (start.js). Follows the design system: one ink-and-lime main button per view, 3:1 outlines on boxes, 44px targets. */
+button.primary, .btn.primary { background: #16130F; color: var(--lime); }
+@media (prefers-color-scheme: dark) { button.primary, .btn.primary { background: var(--lime); color: #16130F; } }
+.start { --control-line: #8F8576; } .start button.link, .start a.link { min-height: 44px; padding: 4px; } .start summary { min-height: 44px; align-content: center; }
+.start .check input { appearance: none; -webkit-appearance: none; width: 24px; height: 24px; margin: 0; padding: 0; min-height: 0; border: 2px solid var(--control-line); border-radius: 6px; background: var(--card); cursor: pointer; }
+.start .check input:checked { border-color: #16130F; background: var(--lime) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' fill='none' stroke='%2316130F' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px no-repeat; }
+.start .check { min-height: 44px; }
+.note.info { background: color-mix(in srgb, var(--line) 45%, var(--card)); border-left-color: var(--ink); }
+.start a.btn.link { background: none; border-color: transparent; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; padding: 4px 12px; }
+.pick button[aria-pressed=true]::before { content: "\2713"; font-weight: 600; }
+.start { max-width: 680px; margin: 0 auto; display: grid; gap: 24px; } .start, .start form, .start-sec { grid-template-columns: minmax(0, 1fr); } .start > *, .start form, .start-sec { min-width: 0; margin: 0; } .start h1 { margin: 0 0 .3em; } .start form, .start-sec { display: grid; gap: 20px; } .start h1 + p { margin: 0; }
+.start-brand { display: flex; align-items: center; gap: 8px; font: 800 1.25rem var(--display); }
+.start-steps { display: grid; gap: 8px; } .start .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.start-h { font: 600 1rem var(--font); letter-spacing: 0; margin: 0 0 10px; } .start-go { gap: 16px; } #s-find { gap: 4px; }
+.start-search { display: flex; gap: 10px; } .start-search input { flex: 1; min-width: 0; } .start-search button { flex: none; }
+.start-found { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.start-found button { width: 100%; text-align: left; background: var(--card); color: var(--ink); border: 1px solid var(--box-line); border-radius: 12px; padding: 12px 14px; gap: 14px; font-weight: 400; } .start-found button:hover { border-color: var(--ink); }
+.start-app { display: flex; gap: 14px; align-items: center; padding: 14px 16px; }
+.start-eg { overflow: hidden; border-radius: 12px; } .start-eg .run { display: flex; width: max-content; animation: drift 60s linear infinite; } .start-eg:hover .run, .start-eg:focus .run, .start-eg:active .run { animation-play-state: paused; }
+.start-eg ul { list-style: none; display: flex; gap: 12px; margin: 0; padding: 0 12px 0 0; } .start-eg li { width: 236px; border-radius: 12px; padding: 16px; color: #16130F; font-weight: 500; }
+@keyframes drift { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .start-eg { overflow-x: auto; } .start-eg .run { animation: none; } .start-eg ul[aria-hidden] { display: none; } }
+.start-script ol { list-style: none; margin: 0; padding: 0; } .start-script ol > li { display: flex; gap: 14px; padding: 16px 0; border-top: 1px solid var(--line); } .start-script ol > li:first-child { border-top: 0; } .start-script ol > li:last-child { padding-bottom: 0; }
+.start-script li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; } .start-script li strong { display: inline; } .start-script li strong + .muted { display: block; } .start-script li p { margin: 2px 0 0; } .start-script .row { margin: 10px 0; } .start-script .added .row, .start-script .added .hint { margin: 0; } .start-script .note { margin-top: 12px; } .start-script .note .note { margin: 0; }
+.start-script .num { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--line); color: var(--ink); font-weight: 600; font-size: .875rem; } .start-script .num.none { background: none; } .start-script .num.done { background: #16130F; } .start-script .num.lime { background: var(--lime); color: #16130F; }
+.start-script ol > li.main { background: color-mix(in srgb, var(--lime) 28%, var(--card)); border: 0; border-radius: 12px; padding: 16px; margin: 0 -8px; } .start-script .main .num { background: var(--lime); color: #16130F; } .start-script li.main + li { border-top: 0; }
+.start-script form.stack { gap: 10px; margin: 6px 0 10px; } .start-script form.stack > * { margin: 0; } #s-goal-check:empty { display: none; }
+.start-script .start-goal { font: 800 1.375rem/1.2 var(--display); margin: 6px 0 0; } .start-script .main .muted { color: var(--ink); }
+.start-wait { text-align: center; justify-items: center; } .start-wait.card { display: grid; gap: 12px; padding: 32px 20px; } .start-wait .mascot { height: 150px; width: auto; margin: 0 auto 12px; } .start-wait .field { width: min(260px, 100%); text-align: left; }
+input.short { max-width: 260px; }

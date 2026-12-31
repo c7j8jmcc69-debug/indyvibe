@@ -38,6 +38,19 @@ nav a, footer a { display: inline-block; padding-block: 6px; min-height: 24px; b
 </style>
 <style>/* iPads and iPhones can turn the company number into a phone link: keep it readable, and looking like the text around it */
 footer .co,footer .co a,footer a[x-apple-data-detectors],footer a[href^="tel:"]{color:#FBF4E8!important;text-decoration:none!important;display:inline!important;margin:0!important;padding:0!important;white-space:nowrap}</style>
+<style>/* "What's your app called?" (find.js) */
+#find-app{background:#FBF4E8;color:#16130F;border-radius:24px;padding:24px;max-width:600px;box-sizing:border-box;display:grid;gap:12px}
+#find-app[hidden],#find-app [hidden],#find-plain[hidden]{display:none}#find-app p{margin:0}
+#find-app label{font-weight:600;font-size:18px}.find-row{display:flex;gap:10px;flex-wrap:wrap}
+#find-name{flex:1 1 220px;min-width:0;font:inherit;font-size:17px;padding:14px 16px;border:2px solid #16130F;border-radius:12px;background:#fff;color:#16130F;box-sizing:border-box}
+#find-go{font:inherit;font-weight:600;font-size:17px;padding:14px 22px;border:0;border-radius:999px;background:#16130F;color:#D4F75A;cursor:pointer}
+#find-app :focus-visible{outline:3px solid #16130F;outline-offset:2px}.find-else a{display:inline-block;padding:10px 0}
+#find-err{color:#B3261E;font-weight:600;font-size:15px}#find-name[aria-invalid]{border-color:#B3261E}.find-h{font-weight:600;font-size:15px;padding-bottom:8px}.find-else{font-size:15px}
+#find-out:empty{display:none}#find-out ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#find-out li a{display:flex;align-items:center;gap:12px;padding:10px 12px;background:#fff;border:1px solid #D3C8B3;border-radius:12px;text-decoration:none;color:#16130F}#find-out li a:hover{border-color:#16130F}
+#find-out img,.find-tile{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font:800 20px 'Bricolage Grotesque',sans-serif}.find-tile.t0{background:#BDE7C9}.find-tile.t1{background:#C9D6FF}.find-tile.t2{background:#FFD6A8}
+.find-words{flex:1;min-width:0;display:grid;overflow-wrap:anywhere}.find-words span,.find-store{font-size:14px;color:#5E564B}.find-store{flex:none}
+#find-plain{display:flex;flex-wrap:wrap;gap:12px;align-items:center}@media (max-width:480px){#find-go{flex:1 1 100%}}</style>
 </head>
 <body>
 <div style="font-family: Inter, system-ui, sans-serif; color: #16130F; background: #FBF4E8; min-width: 0">
@@ -53,7 +66,7 @@ footer .co,footer .co a,footer a[x-apple-data-detectors],footer a[href^="tel:"]{
 <a href="#how" style="color: #E9E1D3; text-decoration: none">How it works</a>
 <a href="#price" style="color: #E9E1D3; text-decoration: none">Price</a>
 <a href="https://club.indyvibe.app/" style="color: #E9E1D3; text-decoration: none">Sign in</a>
-<a class="nav-cta" href="https://club.indyvibe.app/#/join" style="background: #D4F75A; color: #16130F; text-decoration: none; font-weight: 600; padding: 12px 18px; border-radius: 999px">Add your app</a>
+<a class="nav-cta" href="https://club.indyvibe.app/#/start" style="background: #D4F75A; color: #16130F; text-decoration: none; font-weight: 600; padding: 12px 18px; border-radius: 999px">Add your app</a>
 </div>
 </nav>
 
@@ -62,8 +75,15 @@ footer .co,footer .co a,footer a[x-apple-data-detectors],footer a[href^="tel:"]{
 <span class="sticker" style="align-self: flex-start; background: #FF8A5B; color: #16130F; font-weight: 600; font-size: 14px; padding: 8px 14px; border-radius: 999px">Built an app, but no one&#x27;s signing up?</span>
 <h1 class="hero-h" style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 72px; line-height: 0.98; letter-spacing: -0.02em">Add your app. See where people get stuck.</h1>
 <p style="margin: 0; font-size: 20px; line-height: 1.5; color: #CFC6B6; max-width: 560px">Another builder tries your app on video and says out loud what confuses them. You see what to fix first.</p>
-<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
-<a href="https://club.indyvibe.app/#/join" style="background: #D4F75A; color: #16130F; text-decoration: none; font-weight: 600; font-size: 17px; padding: 16px 24px; border-radius: 999px">Add your app now, free</a>
+<div id="find-app" role="search" aria-label="Find your app" hidden>
+<label for="find-name">What's your app called?</label>
+<div class="find-row"><input id="find-name" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="App name, or paste a link" aria-describedby="find-err"><button type="button" id="find-go">Get it tested, free</button></div>
+<p id="find-err" role="alert" hidden>Type your app's name first.</p>
+<div id="find-out" role="status"></div>
+<p class="find-else">Android app, website or not there? <a id="find-add" href="https://club.indyvibe.app/#/start?add=1">Add it yourself</a></p>
+</div>
+<div id="find-plain">
+<a href="https://club.indyvibe.app/#/start" style="background: #D4F75A; color: #16130F; text-decoration: none; font-weight: 600; font-size: 17px; padding: 16px 24px; border-radius: 999px">Add your app now, free</a>
 <a href="#how" style="color: #FBF4E8; font-weight: 500; font-size: 17px; padding: 16px 8px">How it works</a>
 </div>
 <p style="margin: 0; font-size: 14px; color: #B9AF9F">Give one, get one: test someone's app and yours opens for its free test. No card needed.</p>
@@ -125,7 +145,7 @@ footer .co,footer .co a,footer a[x-apple-data-detectors],footer a[href^="tel:"]{
 </div>
 </div>
 <div style="display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center">
-<a href="https://club.indyvibe.app/#/join" style="background: #16130F; color: #FBF4E8; text-decoration: none; font-weight: 600; font-size: 17px; padding: 16px 24px; border-radius: 999px">Add your app now, free</a>
+<a href="https://club.indyvibe.app/#/start" style="background: #16130F; color: #FBF4E8; text-decoration: none; font-weight: 600; font-size: 17px; padding: 16px 24px; border-radius: 999px">Add your app now, free</a>
 <p style="margin: 0; font-size: 15px; line-height: 1.5; color: #5E564B; flex: 1 1 280px">Members do every test, so we can't promise a date.</p>
 </div>
 </section>
@@ -187,7 +207,7 @@ footer .co,footer .co a,footer a[x-apple-data-detectors],footer a[href^="tel:"]{
 <li>Get one recorded test of it, once you've tested someone else's</li>
 <li>Test as many other apps as you like</li>
 </ul>
-<a href="https://club.indyvibe.app/#/join" style="margin-top: auto; background: #D4F75A; color: #16130F; border: 2px solid #16130F; text-decoration: none; text-align: center; font-weight: 600; font-size: 17px; padding: 14px; border-radius: 999px">Add your app now, free</a>
+<a href="https://club.indyvibe.app/#/start" style="margin-top: auto; background: #D4F75A; color: #16130F; border: 2px solid #16130F; text-decoration: none; text-align: center; font-weight: 600; font-size: 17px; padding: 14px; border-radius: 999px">Add your app now, free</a>
 <p style="margin: -4px 0 0; font-size: 14px; line-height: 1.5; text-align: center; color: #5E564B">No card needed. Builders in the US, Canada (except Quebec) and New Zealand can join free too.</p>
 </div>
 <div style="background: #16130F; color: #FBF4E8; border-radius: 24px; padding: 32px; display: flex; flex-direction: column; gap: 16px">
@@ -253,7 +273,7 @@ footer .co,footer .co a,footer a[x-apple-data-detectors],footer a[href^="tel:"]{
 <img fetchpriority="low" decoding="async" src="img/jlo-teasing.webp" width="375" height="480" alt="Jlo the grey cat dangling a bug toy from a stack of books" style="height: 170px; width: auto">
 <h2 class="sec-h" style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 56px; line-height: 1">Your app's next. Add it now.</h2>
 <p style="margin: 0; font-size: 18px; line-height: 1.5; max-width: 560px; color: #2E2A22">Test someone's app, and yours opens for its free test. No card needed.</p>
-<a href="https://club.indyvibe.app/#/join" style="background: #16130F; color: #FBF4E8; text-decoration: none; font-weight: 600; font-size: 18px; padding: 18px 28px; border-radius: 999px">Add your app now, free</a>
+<a href="https://club.indyvibe.app/#/start" style="background: #16130F; color: #FBF4E8; text-decoration: none; font-weight: 600; font-size: 18px; padding: 18px 28px; border-radius: 999px">Add your app now, free</a>
 <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #2E2A22">Want more tests? <a href="https://buy.stripe.com/4gM4gsaUzam73Lt6282go00" data-pay style="color: #16130F; font-weight: 600">Become a founding member, £19.99</a><br><span data-places-left>30</span> of 30 founding places left <span style="font-weight: 400; color: #5E564B">(updated <span data-places-updated>31 December</span>)</span>. <a href="#price" style="color: inherit">What you get</a></p>
 </div>
 </section>
@@ -272,6 +292,7 @@ footer .co,footer .co a,footer a[x-apple-data-detectors],footer a[href^="tel:"]{
 (function(){var r=new URLSearchParams(location.search).get('ref');if(!r||!/^[a-z0-9-]{1,30}$/i.test(r))return;
 document.querySelectorAll('a[data-pay]').forEach(function(a){var u=new URL(a.href);u.searchParams.set('client_reference_id',r);a.href=u.toString();});})();
 </script>
+<script src="find.js" defer></script>
 <script src="visits.js" defer></script>
 </body>
 </html>

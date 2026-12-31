@@ -35,5 +35,8 @@
     if (to) location.href = root + to;
     else window.tryNote('That link leaves the practice copy, so it\'s switched off here. Say out loud what you expected, then carry on.');
   }, true);
-  window.IV_TRY = { KEY: KEY, root: root, bar: bar, inClub: inClub };
+  // The App Store search, pretended: one match, made from what they typed. Nothing is sent to Apple.
+  var find = function (q) { var name = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    return { apps: name ? [{ name: name.charAt(0).toUpperCase() + name.slice(1), maker: 'Made up for this practice copy', link: 'https://apps.apple.com/gb/app/practice/id1234567890', category: null, paid: false, icon: null }] : [] }; };
+  window.IV_TRY = { KEY: KEY, root: root, bar: bar, inClub: inClub, find: function (q) { return new Promise(function (ok) { setTimeout(function () { ok(find(q)); }, 400); }); }, match: find };
 })();

@@ -54,7 +54,7 @@ async function sendLogo(file, appId) {
   return api(`/api/apps/${appId}/icon`, { method: 'PUT', body: blob, headers: { 'content-type': 'image/png' } });
 }
 const lookFields = (id, a = {}) => `<div class="grid two">
-  <div class="field"><label for="${id}-line">One line about it (optional)</label><input id="${id}-line" maxlength="60" value="${esc(a.tagline || '')}"><p class="hint">Like the line under an app's name in the App Store. For example: "Split any bill in seconds."</p></div>
+  <div class="field"><label for="${id}-line">One line about it (optional)</label><input id="${id}-line" maxlength="120" value="${esc(a.tagline || '')}"><p class="hint">Like the line under an app's name in the App Store. For example: "Split any bill in seconds."</p></div>
   <div class="field"><label for="${id}-logo">Logo (optional)</label><input id="${id}-logo" type="file" accept="image/*"><p class="hint">${a.icon ? 'Choose a picture to replace the one shown.' : 'Leave this empty and we\'ll look for one on your store page or website.'}</p></div></div>`;
 // Shown to other members while no test is open. Off for apps added before this existed, until their builder says yes.
 const listedField = (id, on) => `<div class="field"><label class="check"><input type="checkbox" id="${id}-listed" ${on ? 'checked' : ''} aria-describedby="${id}-listed-h"> <span>Show it to members when it isn't open for testing</span></label>
@@ -107,10 +107,10 @@ function clearError(el) {
   if (rest) el.setAttribute('aria-describedby', rest); else el.removeAttribute('aria-describedby');
 }
 // A vague task is caught before it's sent, with a clearer one to edit. It never stops them: they can keep theirs.
-function taskAdvice(box, input, d, { button, keep, later, settle, send }) {
+function taskAdvice(box, input, d, { button, keep, later, settle, send, examples = true }) {
   const mine = input.value.trim(); const vague = d.why === 'vague';
   box.innerHTML = `<div class="note" tabindex="-1"><p><strong>${vague ? 'That\'s a bit vague for testers' : 'Check your task'}</strong></p><p>${esc(d.problem)}</p>
-      ${d.suggestion ? `<p>How about this? Edit anything that isn't right.</p><p class="goal-try">${esc(d.suggestion)}</p>` : vague ? '<p>Name one thing to do or find out in your app. The examples above show how.</p>' : ''}
+      ${d.suggestion ? `<p>How about this? Edit anything that isn't right.</p><p class="goal-try">${esc(d.suggestion)}</p>` : vague ? `<p>Name one thing to do or find out in your app.${examples ? ' The examples above show how.' : ''}</p>` : ''}
       <div class="row">${d.suggestion ? '<button type="button" class="lime" data-use>Use this</button>' : ''}<button type="button" class="link" data-keep>${keep}</button></div>
       <p class="hint">${vague ? later : 'If you keep yours, a person checks it before testers see it, usually within one working day.'}</p></div>`;
   const put = (v) => { input.value = v; settle(v); input.dispatchEvent(new Event('input', { bubbles: true })); };
@@ -142,7 +142,7 @@ async function refreshMe() {
 
 // ---------- router ----------
 const routes = [
-  [/^#\/signin$/, viewSignIn, false], [/^#\/join$/, viewJoin, false], [/^#\/testers$/, viewTesters, false], [/^#\/stop$/, viewStop, false], [/^#\/panel$/, viewPanel], [/^#\/more$/, viewMore], [/^#\/build$/, viewBuild], [/^#\/new$/, viewNewTest], [/^#\/edit$/, viewEditApp], [/^#\/request\/([\w-]+)$/, viewResults],
+  [/^#\/signin$/, viewSignIn, false], [/^#\/join$/, viewJoin, false], [/^#\/start(?:\/(add|what|test|join))?$/, viewStart, false], [/^#\/ready$/, viewReady], [/^#\/testers$/, viewTesters, false], [/^#\/stop$/, viewStop, false], [/^#\/panel$/, viewPanel], [/^#\/more$/, viewMore], [/^#\/build$/, viewBuild], [/^#\/new$/, viewNewTest], [/^#\/edit$/, viewEditApp], [/^#\/request\/([\w-]+)$/, viewResults],
   [/^#\/test$/, viewQueue], [/^#\/do\/([\w-]+)$/, viewDoTest], [/^#\/credits$/, viewCredits], [/^#\/owner$/, viewOwner],
   [/^#\/account$/, viewAccount], [/^#\/account\/you$/, viewAccountYou], [/^#\/account\/about$/, viewAccountAbout], [/^#\/account\/help$/, viewAccountHelp], [/^#\/account\/delete$/, viewAccountDelete], [/^#\/practice$/, viewPractice], [/^#\/free$/, viewFreeList], [/^#\/free\/([\w-]+)$/, viewFree],
 ];
@@ -183,14 +183,14 @@ async function route() {
   if (cleanup) { try { await cleanup(); } catch { /* ignore */ } cleanup = null; }
   const hash = location.hash.split('?')[0] || '#/build';
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
-  if (!state.me && !['#/signin', '#/join', '#/testers', '#/stop'].includes(hash)) {
+  if (!state.me && !routes.some(([re, , auth = true]) => !auth && re.test(hash))) {
     try { await refreshMe(); } catch { location.hash = '#/signin'; return; }
   }
   for (const [re, view, auth = true] of routes) {
     const m = re.exec(hash);
     if (!m) continue;
     $$('[data-nav]').forEach((a) => a.toggleAttribute('aria-current', false));
-    const nav = hash.split('/')[1]; const navEl = $(`[data-nav="${{ new: 'build', edit: 'build', request: 'build', more: 'build', do: 'test', free: 'owner', practice: 'owner', panel: 'owner' }[nav] || nav}"]`);
+    const nav = hash.split('/')[1]; const navEl = $(`[data-nav="${{ new: 'build', edit: 'build', request: 'build', more: 'build', start: 'build', ready: 'build', do: 'test', free: 'owner', practice: 'owner', panel: 'owner' }[nav] || nav}"]`);
     if (navEl) navEl.setAttribute('aria-current', 'page');
     main.innerHTML = '<p class="muted">Loading…</p>';
     try { await view(m, params); autoGrow(main); if ($('#pv-start')) $('#pv-start').onclick = () => preview.set(DEVICE_SETS[0][0], '#/test'); } catch (e) {
@@ -237,10 +237,10 @@ const loadBot = () => (botScript ||= new Promise((ok, no) => {
 const BOT_WAIT = 60000; // long enough to tick the box
 const BOT_FAILED = 'We couldn\'t check that you\'re a person. If you use an ad blocker, turn it off for this page, then reload it.';
 // Gives a function that waits for a fresh pass. Each pass works once, so asking for another code gets a new one.
-function botCheck(form, action, key) {
+function botCheck(form, action, key, quiet) { // quiet: the page says so in its own words
   if (!key) return async () => undefined;
   const box = document.createElement('div'); form.after(box); // under the button, but outside the form: "Send a new code" needs it once the form is hidden
-  form.querySelector('button[type=submit]').insertAdjacentHTML('beforebegin', '<p class="small muted" style="margin:0">Cloudflare checks that you\'re a person, not a bot. <a href="../privacy.html#bot-check">How it works</a></p>');
+  if (!quiet) form.querySelector('button[type=submit]').insertAdjacentHTML('beforebegin', '<p class="small muted" style="margin:0">Cloudflare checks that you\'re a person, not a bot. <a href="../privacy.html#bot-check">How it works</a></p>');
   let token = null; let failed = false; let wake = () => {}; let widget; let ts; let waiting = false; let ticking = false;
   const show = () => { ticking = true; box.scrollIntoView({ block: 'center' }); toast('Tick the box to show you\'re a person.'); };
   const set = (t, bad) => { token = t; failed = !!bad; wake(); };
@@ -294,7 +294,7 @@ async function viewSignIn() {
     </div>
     <div style="text-align:center"><img class="mascot" id="si-pic" src="indy-standing.webp" width="405" height="480" alt="Indy, the club's dog mascot" style="width:220px"></div>
   </div>`;
-  info.then((i) => { if (i.signups && $('#to-join')) $('#to-join').hidden = false; });
+  info.then((i) => { if (i.signups && $('#to-join')) { $('#to-join').hidden = false; if (i.start) $('#to-join a').href = '#/start'; } });
   let email = '';
   const start = async (e, again) => {
     const d = await api('/api/auth/start', { method: 'POST', body: { email: e } }); email = e;
@@ -319,6 +319,7 @@ async function viewSignIn() {
 }
 
 // ---------- free account ----------
+const JOIN_COUNTRIES = [['GB', 'United Kingdom'], ['US', 'United States'], ['NZ', 'New Zealand'], ['CA', 'Canada, outside Quebec'], ['QC', 'Quebec, Canada'], ['other', 'Somewhere else']];
 async function viewJoin() {
   const i = await info;
   if (!i.signups) { location.hash = '#/signin'; return; }
@@ -337,7 +338,7 @@ async function viewJoin() {
     <fieldset class="field" style="border:0;padding:0"><legend><strong>What can you test on?</strong></legend>
       ${[['iphone', 'An iPhone'], ['android', 'An Android phone'], ['laptop', 'A laptop']].map(([v, l]) => `<label class="check"><input type="checkbox" data-jd="${v}"> ${l}</label>`).join('')}</fieldset>
     <div class="field"><label for="j-country">Where do you live?</label><select id="j-country"><option value="" selected disabled>Choose</option>
-      ${[['GB', 'United Kingdom'], ['US', 'United States'], ['NZ', 'New Zealand'], ['CA', 'Canada, outside Quebec'], ['QC', 'Quebec, Canada'], ['other', 'Somewhere else']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
+      ${JOIN_COUNTRIES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
       <p class="note small" id="j-qc" role="status" hidden>Sorry, we can't offer membership in Quebec yet. We haven't saved your details.</p></div>
     <p class="note small"><strong>When you test an app, its builder gets your screen recording, your voice and your first name.</strong> Recordings can show personal things on your screen, so turn on Do Not Disturb first. We're based in the UK and use services in the EU and US.</p>
     <label class="check"><input type="checkbox" id="j-ok"> <span>I'm 18 or over, and I agree to the <a href="../terms.html">terms</a>. The <a href="../privacy.html">privacy policy</a> says how we use your details.</span></label>
@@ -503,11 +504,13 @@ async function viewBuild() {
   const [{ apps, first_used: used }, { requests }] = await Promise.all([api('/api/apps'), api('/api/requests')]);
   const toWatch = requests.reduce((t, r) => t + r.to_watch, 0);
   const free = isFree(); const live = apps.find((a) => a.status !== 'rejected');
+  const easy = free && !live && !used && !!(await info).start; // the new onboarding writes their test for them
   const firstTest = (a) => { const f = a.first_test; if (!f) return '';
     const box = (h, html) => `<section class="card stack five"><h2>${h}</h2>${html}</section>`;
     if (f.status === 'ready') return a.tests_done > 1 ? '' : box(`Your first test of ${esc(a.name)} is ready`, `<p>Watch where ${esc(f.tester || 'Christian')} got stuck, and what worked.</p><a class="btn lime" href="${esc(f.path)}">Watch it</a>`);
     if (f.status === 'locked') return f.checking ? box('Thanks for giving a test', `<p>It needs a quick look first. If it's fine, ${esc(a.name)} opens for its free test straight after.</p>`)
-      : box(`Test an app to get ${esc(a.name)} tested`, '<p>It takes about 15 minutes. As soon as you send your test, your app opens for its free one.</p><a class="btn lime" href="#/test">Choose an app to test</a>');
+      : `<section class="card stack five"><div class="row spread"><h2 style="margin:0">Test someone else's app</h2><span class="small muted">2 of 3 done</span></div><div class="task-dots" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i></div>
+        <p>About 15 minutes. As soon as you send it, ${esc(a.name)} opens for its free test.</p>${RECORDING_NOTICE}<div><a class="btn primary" href="${(state.me.devices || []).length ? '#/test' : '#/ready'}">Choose an app to test</a></div></section>`;
     if (f.status === 'paused') return box(`Testing of ${esc(a.name)} is paused`, '<p>Your free test is kept. Resume testing below when you\'re ready, and it goes back on the list.</p>');
     if (f.status === 'used') return box(`You've had your free test of ${esc(a.name)}`, '<p>We\'re sorry neither test was good enough. A free test is only reopened once. Email <a href="mailto:hello@indyvibe.app">hello@indyvibe.app</a> if something went wrong.</p>');
     if (f.status === 'refused') return box(`We couldn't open the test of ${esc(a.name)}`, '<p>Its task wasn\'t right for testers. You still have your free test: remove the app below, then add it again with a different task.</p>');
@@ -544,10 +547,10 @@ async function viewBuild() {
       <div class="app-acts">${dead ? '' : `<a class="btn secondary compact" href="#/edit?app=${a.id}" aria-label="Edit details: ${esc(a.name)}">Edit details</a>`}${dead || a.resting ? act('Remove app', `data-rmapp="${a.id}"`, 'danger') : act('Pause testing', `data-pause="pause" data-app="${a.id}"`)}</div></div>
       ${body}</li>`; };
   main.innerHTML = `
-  <div class="row spread"><h1>Your apps</h1><div class="row"><button class="secondary" id="add-app" ${free && live ? 'hidden' : ''}>Add ${free ? 'your' : 'an'} app</button>${toWatch ? `<a class="btn lime" href="#/request/${requests.find((r) => r.to_watch).id}">${toWatch} new test${toWatch > 1 ? 's' : ''} to watch</a>` : ''}</div></div>
+  <div class="row spread"><h1>Your apps</h1><div class="row"><button class="secondary" id="add-app" ${free && (live || easy) ? 'hidden' : ''}>Add ${free ? 'your' : 'an'} app</button>${toWatch ? `<a class="btn lime" href="#/request/${requests.find((r) => r.to_watch).id}">${toWatch} new test${toWatch > 1 ? 's' : ''} to watch</a>` : ''}</div></div>
   ${apps.map(firstTest).join('')}
   ${/* one app at a time: the closest to five, leaving out any that have asked for enough already (owner, 28 Dec 2026) */ shown.filter((a) => a.status === 'approved' && !a.resting && a.tests_done > 0 && stillNeeds(a) > 0).sort((x, y) => stillNeeds(x) - stillNeeds(y)).slice(0, 1).map((a) => fiveCard(a.tests_done, a, !(free && a.interest))).join('')}
-  ${free && !live ? '<p class="note ok">' + (used ? '<strong>You\'ve had your free test.</strong> You can still add an app, but more tests of it need full membership.' : '<strong>First, add your app.</strong> Then test someone else\'s, and yours gets its free test.') + '</p><p class="row"><a class="btn secondary" href="#/test">Skip: I\'m just here to test</a> <span class="small muted">You can add an app later.</span></p>' : ''}
+  ${free && !live ? '<p class="note ok">' + (used ? '<strong>You\'ve had your free test.</strong> You can still add an app, but more tests of it need full membership.' : '<strong>First, add your app.</strong> Then test someone else\'s, and yours gets its free test.') + '</p>' + (easy ? '<p>All we need is its name and one line on what it does. We write the test for you.</p>' : '') + '<p class="row">' + (easy ? '<a class="btn primary" href="#/start">Add your app</a> ' : '') + '<a class="btn secondary" href="#/test">Skip: I\'m just here to test</a> <span class="small muted">You can add an app later.</span></p>' : ''}
   <section class="card" id="add-card" aria-labelledby="add-h" hidden>
     <h2 id="add-h">Add ${free ? 'your' : 'an'} app</h2>
     <form id="app-form" class="stack" novalidate>
@@ -581,7 +584,7 @@ async function viewBuild() {
   $('#a-platform').onchange = (e) => { $('#a-link-hint').textContent = LINK_HINTS[e.target.value]; };
   // The form has a card of its own, so it never runs into the list. While it's open the list gets a heading, or goes if it's empty.
   const adding = (on) => { $('#add-card').hidden = !on; $('#add-app').hidden = on; const list = $('#app-list'); if (list) { $('#list-h').hidden = !on; list.hidden = on && !apps.length && !removed.length; } };
-  if (free && !live) adding(true);
+  if (free && !live && !easy) adding(true);
   $('#add-app').onclick = () => { adding(true); $('#a-name').focus(); };
   if (free) $('#preview-app').onclick = () => {
     const goal = $('#a-goal').value.trim(); if (!goal) { fieldError($('#a-goal'), 'Give testers one thing to do first.'); return; }
@@ -635,12 +638,15 @@ async function viewBuild() {
 }
 
 // An app's own details, on a page like "Ask for a test" (owner, 28 Dec 2026). What can't change is shown greyed out, with why.
+// Steps and a price from the new onboarding. Only shown when they gave some, so other apps' forms stay short.
+const testExtras = (a) => (!(a.steps || []).length && !a.price ? '' : `${a.steps.map((t, k) => `<div class="field"><label for="e-step${k}">Step ${k + 4}, added by you</label><textarea id="e-step${k}" data-e-step rows="2" maxlength="400" aria-describedby="e-step${k}-h">${esc(t)}</textarea><p class="hint" id="e-step${k}-h">Clear the box to remove this step.</p></div>`).join('')}
+    <div class="field"><label for="e-price">Your price (optional)</label><input id="e-price" class="short" maxlength="40" autocomplete="off" value="${esc(a.price || '')}"></div>`);
 async function viewEditApp(_m, params) {
   const [{ apps }, { requests }] = await Promise.all([api('/api/apps'), api('/api/requests')]);
   const a = apps.find((x) => x.id === params.get('app')); const free = isFree();
   if (!a || a.status === 'rejected') { location.hash = '#/build'; return; }
   const tests = requests.some((r) => r.app.id === a.id && (r.status !== 'cancelled' || r.filled)); // a sent test keeps its own copy of the task
-  const task = tests ? '' : a.status === 'pending' ? `<div class="field"><label for="e-goal">Give testers one thing to do</label><textarea id="e-goal" maxlength="400" aria-describedby="e-goal-h">${esc(a.goal || '')}</textarea><p class="hint" id="e-goal-h">${free ? 'This is the main task in your free test.' : 'We\'ll put this in your first test when you ask for it.'} You can change it until we approve the app.</p></div>`
+  const task = tests ? '' : a.status === 'pending' ? `<div class="field"><label for="e-goal">Give testers one thing to do</label><textarea id="e-goal" maxlength="400" aria-describedby="e-goal-h">${esc(a.goal || '')}</textarea><p class="hint" id="e-goal-h">${free ? 'This is the main task in your free test.' : 'We\'ll put this in your first test when you ask for it.'} You can change it until we approve the app.</p></div>${testExtras(a)}`
     : a.goal ? `<div class="field"><label for="e-task">Give testers one thing to do</label><textarea id="e-task" disabled aria-describedby="e-task-h">${esc(a.goal)}</textarea><p class="hint" id="e-task-h">${free ? 'This can\'t change now we\'ve approved your app.' : 'This can\'t change here now we\'ve approved your app. You can edit it when you ask for a test.'}</p></div>` : '';
   main.innerHTML = `
   <p><a href="#/build">← Your apps</a></p>
@@ -671,7 +677,7 @@ async function viewEditApp(_m, params) {
     const changed = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== a[k]));
     go.disabled = true;
     try {
-      const { app } = await api(`/api/apps/${a.id}`, { method: 'PUT', body: { ...changed, tagline: $('#e-line').value, ...($('#e-listed') ? { listed: $('#e-listed').checked } : {}), ...($('#e-goal') ? { goal: $('#e-goal').value } : {}) } });
+      const { app } = await api(`/api/apps/${a.id}`, { method: 'PUT', body: { ...changed, tagline: $('#e-line').value, ...($('#e-listed') ? { listed: $('#e-listed').checked } : {}), ...($('#e-goal') ? { goal: $('#e-goal').value } : {}), ...($('#e-price') ? { price: $('#e-price').value, steps: $$('[data-e-step]').map((t) => t.value) } : {}) } });
       const file = $('#e-logo').files[0]; if (file) await sendLogo(file, a.id);
       toast(app.status === 'pending' && a.status === 'approved' ? 'Saved. We\'re checking your new link before testers see it.' : 'Saved.'); location.hash = '#/build';
     } catch (e) { if (e.code === 'bad_app') fieldError(link, e.message); else toast(e.message); go.disabled = false; }
@@ -731,9 +737,9 @@ function scriptWarningsLocal(s) {
 }
 const COST_QUESTION = 'What would you expect this app to cost, if anything?';
 // A free member writes one task; the rest of their test is standard (scriptFor in src/first-test.js, kept the same by a test).
-const freeScript = (name, goal) => ({ intro: `You've just come across ${name} and want to see whether it's for you.`,
-  tasks: [TEMPLATES.main.tasks[0].goal, 'When did you last need something like this? Say what you did, what you used and anything you paid for. If it never comes up, say so.', goal].map((g, i) => ({ goal: g, ask_ease: i === 2 })),
-  final_question: SWITCH_QUESTION, value_question: 'Would you pay for this, or stick with what you do now? What decides it?' });
+const freeScript = (name, goal, steps = [], price = '') => ({ intro: `You've just come across ${name} and want to see whether it's for you.`,
+  tasks: [TEMPLATES.main.tasks[0].goal, 'When did you last need something like this? Say what you did, what you used and anything you paid for. If it never comes up, say so.', goal, ...steps].map((g, i) => ({ goal: g, ask_ease: i >= 2 })),
+  final_question: SWITCH_QUESTION, value_question: price.trim() ? payQuestion(price) : 'Would you pay for this, or stick with what you do now? What decides it?' });
 
 // What a tester sees, screen by screen, before anything is sent (owner, 28 Dec 2026). Nothing is saved, and closing it goes back to the form as it was.
 function previewTest({ name, about, link, script, sent = false }) { // sent: they're looking back at it, so there's nothing left to edit
@@ -789,6 +795,8 @@ async function viewNewTest(_m, params) {
   const start = (key, goal) => { const x = structuredClone(kinds[key]); x.tasks[x.goalAt].main = true; if (goal && (key === 'again' || !x.tasks[x.goalAt].goal)) x.tasks[x.goalAt].goal = goal; return x; };
   let key = again ? 'again' : 'main'; let mine = again ? '' : app.goal || ''; // the task they gave with the app, or have typed here
   let s = start(key, mine); let price = again?.price || '';
+  // Steps and a price they gave when they added the app start off its first test.
+  if (!again && !requests.some((r) => r.app.id === app.id)) { s.tasks.push(...(app.steps || []).map((goal) => ({ goal, ask_ease: true }))); price = app.price || ''; if (price) s.value_question = payQuestion(price); }
   // Most tests only need the first page. Everything else is on a second one, which the browser's Back button leaves too (owner, 28 Dec 2026).
   let custom = false; let redraw = () => {}; let form = null; let wrongNext = null;
   // Tasks they've already had advice on, or have already sent, aren't checked again.
@@ -1324,6 +1332,7 @@ async function viewDoTest(m, params) {
         <li>Stop before paying, and don't name other people.</li></ul>
       <p class="small"><button class="link" id="giveback">Give this test back</button> <button class="link" id="rep">Report this app</button></p></section>
     <section class="card stack"><div class="row" style="flex-wrap:nowrap"><img class="mascot" src="indy-headphones.webp" width="272" height="400" alt="" style="width:44px"><h2 style="margin:0">${isLaptopTest ? 'Before you record' : 'Before you start'}</h2></div>
+      <p class="note small"><strong>Its builder gets your screen recording, your voice and your first name.</strong> Recordings can show personal things on your screen.</p>
       <div class="note small"><strong>Stay safe</strong><ul class="tight">
         <li>${native ? 'Only install the app from the link we give you. Never install anything else it asks for.' : 'Never install anything from the website, even if it says you need to.'}</li>
         <li>Say no if it asks for your contacts, photos, location, a VPN or device management, unless a task clearly needs it.</li>
