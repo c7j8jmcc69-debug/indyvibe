@@ -142,7 +142,7 @@ async function refreshMe() {
 
 // ---------- router ----------
 const routes = [
-  [/^#\/signin$/, viewSignIn, false], [/^#\/join$/, viewJoin, false], [/^#\/testers$/, viewTesters, false], [/^#\/panel$/, viewPanel], [/^#\/more$/, viewMore], [/^#\/build$/, viewBuild], [/^#\/new$/, viewNewTest], [/^#\/edit$/, viewEditApp], [/^#\/request\/([\w-]+)$/, viewResults],
+  [/^#\/signin$/, viewSignIn, false], [/^#\/join$/, viewJoin, false], [/^#\/testers$/, viewTesters, false], [/^#\/stop$/, viewStop, false], [/^#\/panel$/, viewPanel], [/^#\/more$/, viewMore], [/^#\/build$/, viewBuild], [/^#\/new$/, viewNewTest], [/^#\/edit$/, viewEditApp], [/^#\/request\/([\w-]+)$/, viewResults],
   [/^#\/test$/, viewQueue], [/^#\/do\/([\w-]+)$/, viewDoTest], [/^#\/credits$/, viewCredits], [/^#\/owner$/, viewOwner],
   [/^#\/account$/, viewAccount], [/^#\/account\/you$/, viewAccountYou], [/^#\/account\/about$/, viewAccountAbout], [/^#\/account\/help$/, viewAccountHelp], [/^#\/account\/delete$/, viewAccountDelete], [/^#\/practice$/, viewPractice], [/^#\/free$/, viewFreeList], [/^#\/free\/([\w-]+)$/, viewFree],
 ];
@@ -183,7 +183,7 @@ async function route() {
   if (cleanup) { try { await cleanup(); } catch { /* ignore */ } cleanup = null; }
   const hash = location.hash.split('?')[0] || '#/build';
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
-  if (!state.me && !['#/signin', '#/join', '#/testers'].includes(hash)) {
+  if (!state.me && !['#/signin', '#/join', '#/testers', '#/stop'].includes(hash)) {
     try { await refreshMe(); } catch { location.hash = '#/signin'; return; }
   }
   for (const [re, view, auth = true] of routes) {
@@ -341,6 +341,7 @@ async function viewJoin() {
       <p class="note small" id="j-qc" role="status" hidden>Sorry, we can't offer membership in Quebec yet. We haven't saved your details.</p></div>
     <p class="note small"><strong>When you test an app, its builder gets your screen recording, your voice and your first name.</strong> Recordings can show personal things on your screen, so turn on Do Not Disturb first. We're based in the UK and use services in the EU and US.</p>
     <label class="check"><input type="checkbox" id="j-ok"> <span>I'm 18 or over, and I agree to the <a href="../terms.html">terms</a>. The <a href="../privacy.html">privacy policy</a> says how we use your details.</span></label>
+    <label class="check"><input type="checkbox" id="j-tips"> <span>Don't email me about getting more tests. We only send these now and then, and you can stop them at any time.</span></label>
     <button type="submit" class="lime" id="j-go">Email me a code</button></form>
   <form id="jc" class="card stack" hidden novalidate><img class="mascot" src="indy-envelope.webp" width="400" height="341" alt=""><p>We've sent a 6-digit code to <strong id="j-to"></strong>. It works for 15 minutes.</p>
     <div class="field"><label for="j-code">Code</label><input id="j-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"><p class="hint" id="j-dev"></p></div>
@@ -354,7 +355,7 @@ async function viewJoin() {
   $('#j-country').onchange = () => { const qc = $('#j-country').value === 'QC'; $('#j-qc').hidden = !qc; $('#j-go').disabled = qc; };
   $('#j').onsubmit = async (ev) => {
     ev.preventDefault(); email = $('#j-email').value.trim();
-    const ask = { email, signup: { first_name: $('#j-name').value, devices: $$('[data-jd]').filter((c) => c.checked).map((c) => c.dataset.jd), country: $('#j-country').value, agree: $('#j-ok').checked } };
+    const ask = { email, signup: { first_name: $('#j-name').value, devices: $$('[data-jd]').filter((c) => c.checked).map((c) => c.dataset.jd), country: $('#j-country').value, agree: $('#j-ok').checked, tips: !$('#j-tips').checked } };
     const start = async () => {
       const d = await api('/api/auth/start', { method: 'POST', body: { ...ask, bot: await pass() } });
       $('#j').hidden = true; $('#jc').hidden = false; $('#j-to').textContent = email; if (d.dev_code) $('#j-dev').textContent = `Development only: ${d.dev_code}`; $('#j-code').focus();
@@ -436,6 +437,19 @@ async function viewTesters(_, params) {
     });
   };
   $('#t-back').onclick = () => { $('#t').hidden = false; $('#tc').hidden = true; };
+}
+
+// The stop link in emails about getting more tests (src/thanks.js). A button, so a mail app that opens links can't press it.
+function viewStop(_, params) {
+  $('#top').hidden = true;
+  const wrap = (html) => { main.innerHTML = `<div style="max-width:560px;margin:0 auto">${html}</div>`; };
+  wrap(`<h1>Stop emails about getting more tests?</h1><section class="card stack"><p>We'll still email you about your account, your app and your tests.</p>
+    <div><button id="s-go">Stop these emails</button></div></section>`);
+  $('#s-go').onclick = async (ev) => {
+    ev.target.disabled = true;
+    try { await api('/api/tips/stop', { method: 'POST', body: { token: params.get('k') } }); wrap('<h1>Done</h1><p>We won\'t email you about getting more tests. <a href="#/build">Go to your apps</a>.</p>'); }
+    catch (e) { toast(e.message); ev.target.disabled = false; }
+  };
 }
 
 // Owner: who's on the paid testers' waiting list.
