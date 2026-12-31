@@ -19,7 +19,7 @@ Run by Indy Vibe Ltd (England and Wales, company 17646720). Contact: hello@indyv
 1. Sign up free with an emailed code. Everyone who signs up is a member: https://club.indyvibe.app/#/join
 2. Add one app: a TestFlight, App Store, Google Play or HTTPS web link, or a clickable prototype (such as Figma), and one thing for testers to do. If the task is too vague, the form suggests a clearer one. Every app is checked before others see it.
 3. Test someone else's app. It takes about 15 minutes, recording the screen and voice.
-4. Another builder tests yours. Members do every test, so there's no promised date: it depends on who is around and has the right device.
+4. Another builder tests yours. Members do every test, and full members' swaps are shown first, so there's no promised date: it depends on who is around and has the right device.
 
 ## Price
 - Free membership: one app and one recorded test of it, after giving one. No card needed. Builders in the US, Canada (except Quebec) and New Zealand can join free too.
