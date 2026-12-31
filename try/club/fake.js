@@ -114,7 +114,6 @@
     return { ideas: ['A friend told you about ' + n + ': "' + line + '" Get it to do that for you, and stop when you\'re sure it worked.', 'You\'ve just heard about ' + n + ' from a friend. Get yourself set up, and stop when you know what to do first.', 'Do the main thing ' + n + ' is for, and stop when you\'re sure it worked.'], category: hit ? hit[1] : null }; };
 
   var routes = [
-    ['GET', /^\/api\/start\/find$/, function (m, b, q) { return q.get('q') ? T.match(q.get('q')) : { apps: [] }; }],
     ['POST', /^\/api\/start\/draft$/, draft],
     ['POST', /^\/api\/start\/check-task$/, checkTask],
     ['GET', /^\/api\/info$/, function () { return { beta: false, club_opens: '2027-04-30T00:00:00.000Z', signups: true, start: true }; }],
@@ -177,6 +176,7 @@
   var answer = function (status, body) { return new Response(JSON.stringify(body), { status: status, headers: { 'content-type': 'application/json' } }); };
   window.fetch = function (input, opts) {
     var u = new URL(typeof input === 'string' ? input : input.url, location.origin); var method = ((opts && opts.method) || 'GET').toUpperCase();
+    var store = T.apple(u.href); if (store) return Promise.resolve(store);
     if (u.pathname.indexOf('/api/') !== 0) return Promise.reject(new TypeError('Switched off in the practice copy'));
     return new Promise(function (ok) { setTimeout(function () {
       try {

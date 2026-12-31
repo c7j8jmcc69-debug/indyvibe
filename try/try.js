@@ -35,8 +35,10 @@
     if (to) location.href = root + to;
     else window.tryNote('That link leaves the practice copy, so it\'s switched off here. Say out loud what you expected, then carry on.');
   }, true);
-  // The App Store search, pretended: one match, made from what they typed. Nothing is sent to Apple.
-  var find = function (q) { var name = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-    return { apps: name ? [{ name: name.charAt(0).toUpperCase() + name.slice(1), maker: 'Made up for this practice copy', link: 'https://apps.apple.com/gb/app/practice/id1234567890', category: null, paid: false, icon: null }] : [] }; };
-  window.IV_TRY = { KEY: KEY, root: root, bar: bar, inClub: inClub, find: function (q) { return new Promise(function (ok) { setTimeout(function () { ok(find(q)); }, 400); }); }, match: find };
+  // The App Store search, pretended: one match, made from what they typed. Nothing is sent to Apple, or anywhere else.
+  var apple = function (href) { var u = new URL(href, location.href); if (u.hostname !== 'itunes.apple.com') return null;
+    var name = (u.searchParams.get('term') || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    return new Response(JSON.stringify({ results: [{ trackName: name.charAt(0).toUpperCase() + name.slice(1), artistName: 'Made up for this practice copy', trackViewUrl: 'https://apps.apple.com/gb/app/practice/id1234567890', price: 0 }] }), { status: 200 }); };
+  if (!inClub) window.fetch = function (href) { var r = apple(String(href)); return new Promise(function (ok, no) { setTimeout(function () { if (r) ok(r); else no(new TypeError('Switched off in the practice copy')); }, 400); }); };
+  window.IV_TRY = { KEY: KEY, root: root, bar: bar, inClub: inClub, apple: apple };
 })();

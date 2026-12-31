@@ -9,10 +9,26 @@ const started = { get: () => { try { return JSON.parse(sessionStorage.getItem(ST
 const RECORDING_NOTICE = '<p class="note info"><strong>When you test an app, its builder gets your screen recording, your voice and your first name.</strong> Recordings can show personal things on your screen, so turn on Do Not Disturb first.</p>';
 const EXAMPLE_LINES = ['Tells you which song is playing.', 'Teaches you a language in a few minutes a day.', 'Gets you leftover food from cafés for less.', 'Finds you the quickest way across the city.',
   'Turns clothes you don\'t wear into money.', 'Records your runs and shows you getting fitter.', 'Helps you calm down and sleep better.'];
+const STORE_LINK = /^https:\/\/apps\.apple\.com\/\S+\/id\d+$/;
 const NO_SEARCH = 'We can\'t search the App Store just now. Paste your app\'s link instead, and we\'ll take it from there.';
 const EXTRA_STEPS = 3; const START_GOAL_MAX = 280;
 const looksLikeLink = (q) => /^https?:\/\//i.test(q) || /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(q);
-const goodIcon = (s) => (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s || '') ? s : null);
+const goodIcon = (s) => (/^https:\/\/[\w-]+\.mzstatic\.com\/image\/[\w%~.,:()\/-]+$/.test(s || '') ? s : null); // only Apple's own pictures
+
+// The App Store search runs from this browser (owner, 31 Dec 2026): Apple refuses most searches from Cloudflare, whose
+// addresses are shared. So Apple sees their IP address, as the privacy policy says. site/find.js does the same on our website.
+// Only the App Store: Google Play has no search we may use (DECISIONS.md, 31 Dec 2026). Apple's genres, as our categories.
+const GENRES = { Productivity: 'Productivity', Business: 'Productivity', Finance: 'Finance', 'Health & Fitness': 'Health & Fitness', Medical: 'Health & Fitness', Lifestyle: 'Lifestyle',
+  'Food & Drink': 'Lifestyle', Travel: 'Lifestyle', Shopping: 'Lifestyle', Education: 'Education', Games: 'Games', Utilities: 'Utilities', Weather: 'Utilities', 'Social Networking': 'Social', 'Developer Tools': 'Developer tools' };
+async function searchStore(q) {
+  for (const country of ['gb', 'us']) {
+    const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=software&country=${country}&limit=3`, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error(`search ${r.status}`);
+    const apps = ((await r.json()).results || []).map((a) => ({ name: String(a.trackName || '').slice(0, 80), maker: String(a.artistName || '').slice(0, 80), link: String(a.trackViewUrl || '').split('?')[0], genre: a.primaryGenreName, paid: a.price > 0, icon: a.artworkUrl60 })).filter((a) => a.name && STORE_LINK.test(a.link));
+    if (apps.length) return apps;
+  }
+  return [];
+}
 
 // What kind of thing a link opens. Websites and prototypes could be for a phone or a laptop, so we ask.
 function linkKind(link) {
@@ -51,16 +67,14 @@ async function viewStart(m, params) {
     s.app = app; delete s.note; };
   const pick = (a) => {
     if (a.paid) { s.name = a.name; s.link = ''; s.note = `${a.name} costs money to download, and testers never pay. Paste a TestFlight link instead.`; go('add'); return; }
-    setApp({ name: a.name, link: a.link, platform: 'ios', category: CATEGORIES.includes(a.category) ? a.category : '', icon: goodIcon(a.icon) }); s.manual = false;
-    // Chosen on our website, which sends the name but not the picture.
-    if (!s.app.icon) api(`/api/start/find?id=${/id(\d+)$/.exec(a.link)?.[1]}`).then((d) => { const x = d.apps.find((y) => y.link === a.link); if (x && goodIcon(x.icon) && s.app?.link === a.link) { s.app.icon = x.icon; save(); const i = $('.start-app .app-icon'); if (i) i.outerHTML = appIcon(s.app); } }).catch(() => {});
+    setApp({ name: a.name, link: a.link, platform: 'ios', category: GENRES[a.genre] || '', icon: goodIcon(a.icon) }); s.manual = false;
     go('what');
   };
   // Arriving from our website, with the app already chosen or its name typed.
   if (step === 'find' && [...params.keys()].length) {
     const q = (params.get('q') || '').trim().slice(0, 200); const link = params.get('link') || '';
     history.replaceState(null, '', '#/start');
-    if (/^https:\/\/apps\.apple\.com\/\S+\/id\d+$/.test(link) && params.get('name')) { pick({ name: params.get('name').slice(0, 80), link, category: params.get('category'), paid: params.get('paid') === '1' }); return; }
+    if (STORE_LINK.test(link) && params.get('name')) { pick({ name: params.get('name').slice(0, 80), link, genre: params.get('genre'), icon: params.get('icon'), paid: params.get('paid') === '1' }); return; }
     if (params.get('add') || looksLikeLink(q)) { if (looksLikeLink(q)) { s.link = q; s.name = ''; } else { s.name = q; s.link = ''; } if (params.get('down')) s.note = NO_SEARCH; else delete s.note; go('add'); return; }
     s.q = q;
   }
@@ -83,12 +97,12 @@ function startFind({ s, save, go, page, pick, inside }) {
     const q = $('#s-q').value.trim(); if (!q) { fieldError($('#s-q'), 'Type your app\'s name first.'); return; }
     if (looksLikeLink(q)) { s.link = q; s.name = ''; delete s.note; go('add'); return; }
     s.q = q; save(); box.innerHTML = '<p class="muted">Searching the App Store…</p>';
-    let d; try { d = await api(`/api/start/find?q=${encodeURIComponent(q)}`); } catch (e) { d = { apps: [], error: e.message }; }
+    let apps = null; try { apps = await searchStore(q); } catch { /* offline, or a blocker stopped it: they add it themselves */ }
     if (!box.isConnected || s.q !== q) return;
-    if (d.down) { s.name = q; s.q = ''; s.link = ''; /* no q, or "Back to search" would search again and land here */ s.note = NO_SEARCH; go('add'); return; }
-    box.innerHTML = d.apps.length ? `<h2 class="start-h">Is it one of these?</h2><ul class="start-found">${d.apps.map((a, k) => `<li><button type="button" data-pick="${k}">${appIcon({ ...a, icon: goodIcon(a.icon) })}<span class="grow"><strong>${esc(a.name)}</strong><br><span class="small muted">${esc(a.maker)}</span></span><span class="small muted">App Store</span></button></li>`).join('')}</ul>`
-      : `<p class="note">${d.error ? esc(d.error) : `We couldn't find "${esc(q)}" in the App Store. You can add it yourself.`}</p>`;
-    $$('[data-pick]', box).forEach((b) => b.onclick = () => pick(d.apps[b.dataset.pick]));
+    if (!apps) { s.name = q; s.q = ''; s.link = ''; /* no q, or "Back to search" would search again and land here */ s.note = NO_SEARCH; go('add'); return; }
+    box.innerHTML = apps.length ? `<h2 class="start-h">Is it one of these?</h2><ul class="start-found">${apps.map((a, k) => `<li><button type="button" data-pick="${k}">${appIcon({ ...a, icon: goodIcon(a.icon) })}<span class="grow"><strong>${esc(a.name)}</strong><br><span class="small muted">${esc(a.maker)}</span></span><span class="small muted">App Store</span></button></li>`).join('')}</ul>`
+      : `<p class="note">We couldn't find "${esc(q)}" in the App Store. You can add it yourself.</p>`;
+    $$('[data-pick]', box).forEach((b) => b.onclick = () => pick(apps[b.dataset.pick]));
   };
   $('#s-find').onsubmit = (ev) => { ev.preventDefault(); find(); };
   $('#s-add').onclick = () => { const q = $('#s-q').value.trim(); if (q && !looksLikeLink(q)) { s.name = q; s.link = ''; } delete s.note; go('add'); };
