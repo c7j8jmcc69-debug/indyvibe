@@ -24,6 +24,12 @@
     r_phone: { app: { name: 'Tip Split Mobile', platform: 'web_mobile', category: 'Finance' }, devices: ['iphone', 'android'], best_fit: true } };
   Object.keys(QUEUE).forEach(function (k) { var a = QUEUE[k].app; a.platform_label = LABEL[a.platform]; a.icon = null; a.tagline = 'Split any bill in seconds.'; });
 
+  // Apps with no test open, for "More apps in the club".
+  var MORE = { a_plants: { name: 'Plant Diary', platform: 'web_mobile', category: 'Lifestyle', tagline: 'Never forget to water again', state: 'tested', interest: 2 },
+    a_pitch: { name: 'Pitch Pal', platform: 'web_desktop', category: 'Productivity', tagline: 'Practise your pitch before the real one', state: 'soon', interest: 0 } };
+  var moreOut = function (k) { var a = MORE[k]; var on = !!(db.want && db.want[k]);
+    return { id: k, name: a.name, platform_label: LABEL[a.platform], category: a.category, icon: null, tagline: a.tagline, state: a.state, can_ask: true, asked: on, interest: a.interest + (on ? 1 : 0) }; };
+
   // The test of their app that arrives: a recording of a made-up bin reminder app (sample-test.mp4, times from make_sample_test.swift).
   var SAMPLE = window.IV_SAMPLE;
   var sampleScript = function (app) { return { intro: 'You keep forgetting which bin goes out, and when.',
@@ -41,7 +47,9 @@
     if (!db.mine.some(function (a) { return a.status !== 'claimed' && a.status !== 'released'; })) return { status: 'locked' };
     return { status: 'waiting', with: 'open', due: null };
   };
-  var appOut = function (a) { return Object.assign({ icon: null, tagline: null, goal: null, resting: false, tests_done: db.requests.filter(function (r) { return r.app_id === a.id; }).reduce(function (t, r) { return t + r.assignments.length; }, 0), tests_coming: db.requests.filter(function (r) { return r.app_id === a.id && r.status === 'open' && !r.first_test; }).reduce(function (t, r) { return t + Math.max(0, r.slots - r.assignments.length); }, 0), first_test: firstTest(a) }, a); };
+  // Their app has had its free test and nothing else is open, so members can say they'd test it next.
+  var notOpen = function (a) { var rs = db.requests.filter(function (r) { return r.app_id === a.id; }); return !a.resting && a.status === 'approved' && rs.length > 0 && !rs.some(function (r) { return r.status === 'open'; }); };
+  var appOut = function (a) { return Object.assign({ not_open: notOpen(a), listed: false, interest: a.listed && notOpen(a) ? 2 : 0, icon: null, tagline: null, goal: null, resting: false, tests_done: db.requests.filter(function (r) { return r.app_id === a.id; }).reduce(function (t, r) { return t + r.assignments.length; }, 0), tests_coming: db.requests.filter(function (r) { return r.app_id === a.id && r.status === 'open' && !r.first_test; }).reduce(function (t, r) { return t + Math.max(0, r.slots - r.assignments.length); }, 0), first_test: firstTest(a) }, a); };
   // A test is named after the builder's own main task, as in the club's src/club.js.
   var objective = function (s) { var own = s.tasks.filter(function (x) { return !/^\s*(before you tap or click anything|when did you last)\b/i.test(x.goal); });
     return (own.filter(function (x) { return x.ask_ease; })[0] || own[0] || s.tasks[0] || {}).goal || ''; };
@@ -112,13 +120,13 @@
     ['GET', /^\/api\/apps$/, function () { return { apps: db.apps.map(appOut), first_used: db.requests.some(function (r) { return r.first_test; }) }; }],
     ['POST', /^\/api\/apps$/, function (m, b) {
       if (db.me.plan === 'free' && db.apps.length) fail(403, 'Free membership includes one app. Full membership adds more.');
-      var a = { id: id('a'), name: b.name.trim(), platform: b.platform, platform_label: b.prototype ? LABEL[b.platform].replace('Website', 'Prototype') : LABEL[b.platform], category: b.category, link: b.link, tagline: b.tagline || null, goal: b.goal, status: 'pending', created_at: iso() };
+      var a = { id: id('a'), name: b.name.trim(), platform: b.platform, platform_label: b.prototype ? LABEL[b.platform].replace('Website', 'Prototype') : LABEL[b.platform], category: b.category, link: b.link, tagline: b.tagline || null, listed: !!b.listed, goal: b.goal, status: 'pending', created_at: iso() };
       db.apps.push(a); return { app: appOut(a) }; }],
     // The real club asks an AI whether the task is clear. Here a few vague openings stand in for it.
     ['POST', /^\/api\/apps\/check-task$/, function (m, b) { var g = String(b.goal || '').trim();
       return g.split(/\s+/).length > 3 && !/^(see|understand|look at|look around|try|explore|check it|test|use|play around)\b/i.test(g) ? { ok: true }
         : { ok: false, why: 'vague', problem: 'A tester wouldn\'t know what to do, or when they\'ve finished.', suggestion: 'Find out what ' + (String(b.name || '').trim() || 'this app') + ' does and who it\'s for, then do the first thing you\'d use it for.' }; }],
-    ['PUT', /^\/api\/apps\/([\w-]+)$/, function (m, b) { var a = findApp(m[1]); ['name', 'category', 'link'].forEach(function (k) { if (b[k]) a[k] = b[k]; }); a.tagline = b.tagline || null; if ('goal' in b) a.goal = b.goal; return { app: appOut(a) }; }],
+    ['PUT', /^\/api\/apps\/([\w-]+)$/, function (m, b) { var a = findApp(m[1]); ['name', 'category', 'link'].forEach(function (k) { if (b[k]) a[k] = b[k]; }); if ('tagline' in b) a.tagline = b.tagline || null; if ('listed' in b) a.listed = !!b.listed; if ('goal' in b) a.goal = b.goal; return { app: appOut(a) }; }],
     ['POST', /^\/api\/apps\/([\w-]+)\/(pause|resume)$/, function (m) { findApp(m[1]).resting = m[2] === 'pause'; return { ok: true }; }],
     ['PUT', /^\/api\/apps\/([\w-]+)\/icon$/, function () { return { ok: true }; }],
     ['DELETE', /^\/api\/apps\/([\w-]+)$/, function (m) { db.apps = db.apps.filter(function (a) { return a.id !== m[1]; }); return { released: 0 }; }],
@@ -131,6 +139,10 @@
     ['GET', /^\/api\/requests\/([\w-]+)$/, function (m) { var r = db.requests.filter(function (x) { return x.id === m[1]; })[0] || fail(404, 'Test not found.');
       return { request: reqOut(r), app: appOut(db.apps.filter(function (a) { return a.id === r.app_id; })[0] || { id: r.app_id, name: 'Removed app', platform_label: '', status: 'approved' }), assignments: r.assignments }; }],
     ['POST', /^\/api\/requests\/([\w-]+)\/cancel$/, function (m) { var r = db.requests.filter(function (x) { return x.id === m[1]; })[0]; r.status = 'cancelled'; db.ledger.unshift({ created_at: iso(), delta: r.slots, label: 'Unused credits returned' }); return { released: r.slots }; }],
+    // Made-up apps with no test open, and "I'd test this".
+    ['GET', /^\/api\/club-apps$/, function () { return { apps: Object.keys(MORE).filter(function (k) { return !db.apps.some(function (a) { return a.category === MORE[k].category; }); }).map(moreOut) }; }], // never their own category, as in the club
+    ['POST', /^\/api\/apps\/([\w-]+)\/interest$/, function (m) { if (!MORE[m[1]]) fail(404, 'App not found.'); db.want = db.want || {}; db.want[m[1]] = true; return moreOut(m[1]); }],
+    ['DELETE', /^\/api\/apps\/([\w-]+)\/interest$/, function (m) { if (!MORE[m[1]]) fail(404, 'App not found.'); db.want = db.want || {}; delete db.want[m[1]]; return moreOut(m[1]); }],
     ['GET', /^\/api\/queue$/, function (m, b, q) { var d = q.get('device'); var cur = current(); var taken = db.mine.filter(function (a) { return a.status !== 'released'; }).map(function (a) { return a.request_id; });
       return { current: cur ? briefing(cur) : null, items: db.me.devices.indexOf(d) < 0 ? [] : Object.keys(QUEUE).filter(function (k) { return QUEUE[k].devices.indexOf(d) >= 0 && taken.indexOf(k) < 0; }).map(function (k) {
         return { request_id: k, app: QUEUE[k].app, minutes: 10, task_count: 3, task: objective(SCRIPT), intro: SCRIPT.intro, best_fit: QUEUE[k].best_fit, house: false }; }) }; }],

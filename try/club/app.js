@@ -56,6 +56,9 @@ async function sendLogo(file, appId) {
 const lookFields = (id, a = {}) => `<div class="grid two">
   <div class="field"><label for="${id}-line">One line about it (optional)</label><input id="${id}-line" maxlength="60" value="${esc(a.tagline || '')}"><p class="hint">Like the line under an app's name in the App Store. For example: "Split any bill in seconds."</p></div>
   <div class="field"><label for="${id}-logo">Logo (optional)</label><input id="${id}-logo" type="file" accept="image/*"><p class="hint">${a.icon ? 'Choose a picture to replace the one shown.' : 'Leave this empty and we\'ll look for one on your store page or website.'}</p></div></div>`;
+// Shown to other members while no test is open. Off for apps added before this existed, until their builder says yes.
+const listedField = (id, on) => `<div class="field"><label class="check"><input type="checkbox" id="${id}-listed" ${on ? 'checked' : ''} aria-describedby="${id}-listed-h"> <span>Show it to members when it isn't open for testing</span></label>
+  <p class="hint" id="${id}-listed-h">They see its name, logo, one line and category, never its link. People who build in the same category never see it. The rest can say they'd test it, and you see how many.</p></div>`;
 const SEG_COLOURS = ['#D4F75A', '#FFD27A', '#9BE3F2', '#F7B6D2', '#C9B8FF', '#B8F2C2'];
 
 // Owner only: "View as a free tester". The server answers as if for a new free account and refuses to save (src/preview.js).
@@ -282,6 +285,8 @@ async function viewSignIn() {
           <button class="secondary" data-as="bea@indyvibe.test">Bea (builds a web app)</button>
           <button class="secondary" data-as="ade@indyvibe.test">Ade (tester)</button>
           <button class="secondary" data-as="sam@indyvibe.test">Sam (builds an iPhone app)</button>
+          <button class="secondary" data-as="nia@indyvibe.test">Nia (free, app tested)</button>
+          <button class="secondary" data-as="jo@indyvibe.test">Jo (free, app not shown)</button>
           <button class="secondary" data-as="owner@indyvibe.test">Owner</button>
         </div>
         <p class="hint">Use a second browser or a private window to be two members at once. <button class="link" id="reset">Reset the sample data</button></p>
@@ -512,7 +517,11 @@ async function viewBuild() {
     // Pausing covers the whole app. With one unfinished test, Resume sits beside that test (owner, 28 Dec 2026); with several, one button says it restarts them all.
     const held = a.resting ? tests.filter((r) => !fullStatus(r) && ['open', 'pending_review'].includes(r.status)) : [];
     const resume = (label) => `<button type="button" class="lime" data-pause="resume" data-app="${a.id}" data-name="${esc(a.name)}" aria-label="${label}: ${esc(a.name)}">${label}</button>`;
-    const body = `${tests.map((r) => testRow(r, a, '', held.length === 1 && r === held[0] ? resume('Resume testing') : '')).join('')}
+    // Members who'd test it, or the choice to be seen by them (owner, 31 Dec 2026). Only while there's no test for them to take.
+    const would = a.interest ? `<div class="row spread test-row"><span class="small"><strong>${people(a.interest)} would test ${esc(a.name)} next.</strong>${free && a.first_test?.status !== 'locked'
+      ? `<br>${state.balance ? `You have ${state.balance} credit${state.balance === 1 ? '' : 's'} saved. ` : ''}Founding members can spend credits on more tests.` : a.first_test?.status === 'locked' ? '<br>Test someone\'s app and yours opens for them.' : ''}</span>${free && a.first_test?.status !== 'locked' ? `<a class="btn lime" href="#/more?app=${a.id}" aria-label="Get more tests of ${esc(a.name)}">Get more tests</a>` : ''}</div>`
+      : a.not_open && !a.listed ? `<div class="row spread test-row"><span class="small"><strong>Let members say they'd test ${esc(a.name)} next.</strong><br>They'd see its name, logo, one line and category, never its link. People who build in the same category won't see it.</span><button type="button" class="secondary" data-list="${a.id}" aria-label="Show ${esc(a.name)} to members">Show it to members</button></div>` : '';
+    const body = `${would}${tests.map((r) => testRow(r, a, '', held.length === 1 && r === held[0] ? resume('Resume testing') : '')).join('')}
       ${!tests.length && canAsk ? `<div class="row spread test-row"><span class="small">${a.status === 'pending' && !a.goal ? 'Add test tasks, so we can check your app' : 'No tests yet'}</span><a class="btn" href="#/new?app=${a.id}" aria-label="Ask for a test of ${esc(a.name)}">Ask for a test</a></div>` : ''}
       ${tests.length && canAsk && a.status === 'pending' ? `<div class="row ask-more"><button type="button" class="secondary" disabled aria-describedby="${id}-wait">+ Ask for another test</button><span class="small muted" id="${id}-wait">You can ask once we've finished checking your app.</span></div>`
     : tests.length && canAsk ? `<div class="row ask-more"><a class="btn secondary" href="#/new?app=${a.id}" aria-label="Ask for another test of ${esc(a.name)}">+ Ask for another test</a>${state.me.is_owner ? '' : '<span class="small muted">Uses 1 credit for each tester</span>'}</div>` : ''}
@@ -523,7 +532,7 @@ async function viewBuild() {
   main.innerHTML = `
   <div class="row spread"><h1>Your apps</h1><div class="row"><button class="secondary" id="add-app" ${free && live ? 'hidden' : ''}>Add ${free ? 'your' : 'an'} app</button>${toWatch ? `<a class="btn lime" href="#/request/${requests.find((r) => r.to_watch).id}">${toWatch} new test${toWatch > 1 ? 's' : ''} to watch</a>` : ''}</div></div>
   ${apps.map(firstTest).join('')}
-  ${/* one app at a time: the closest to five, leaving out any that have asked for enough already (owner, 28 Dec 2026) */ shown.filter((a) => a.status === 'approved' && !a.resting && a.tests_done > 0 && stillNeeds(a) > 0).sort((x, y) => stillNeeds(x) - stillNeeds(y)).slice(0, 1).map((a) => fiveCard(a.tests_done, a)).join('')}
+  ${/* one app at a time: the closest to five, leaving out any that have asked for enough already (owner, 28 Dec 2026) */ shown.filter((a) => a.status === 'approved' && !a.resting && a.tests_done > 0 && stillNeeds(a) > 0).sort((x, y) => stillNeeds(x) - stillNeeds(y)).slice(0, 1).map((a) => fiveCard(a.tests_done, a, !(free && a.interest))).join('')}
   ${free && !live ? '<p class="note ok">' + (used ? '<strong>You\'ve had your free test.</strong> You can still add an app, but more tests of it need full membership.' : '<strong>First, add your app.</strong> Then test someone else\'s, and yours gets its free test.') + '</p><p class="row"><a class="btn secondary" href="#/test">Skip: I\'m just here to test</a> <span class="small muted">You can add an app later.</span></p>' : ''}
   <section class="card" id="add-card" aria-labelledby="add-h" hidden>
     <h2 id="add-h">Add ${free ? 'your' : 'an'} app</h2>
@@ -542,6 +551,7 @@ async function viewBuild() {
         <textarea id="a-goal" maxlength="400" rows="3" aria-describedby="a-goal-h"></textarea><p class="hint">Does your app need a login? Put a test one here, never a real one.</p>
         <div id="a-goal-check" aria-live="polite"></div></div>
       ${lookFields('a')}
+      ${state.me.is_owner ? '' : listedField('a', true)}
       <p class="small muted" >Every new app gets a safety check before testers see it. Most pass within a few minutes. If yours needs a closer look, a person checks it, usually within one working day.</p>
       <div class="row"><button type="submit">Add app</button>${free ? '<button type="button" class="secondary" id="preview-app">Preview the test</button>' : ''}<button type="button" class="link" id="cancel-app">Cancel</button></div>
     </form>
@@ -571,6 +581,10 @@ async function viewBuild() {
     try { await api(`/api/apps/${b.dataset.app}/${b.dataset.pause}`, { method: 'POST' }); toast(pause ? 'Testing paused.' : 'Testing resumed.'); route(); }
     catch (e) { toast(e.message); b.disabled = false; }
   });
+  $$('[data-list]').forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try { await api(`/api/apps/${b.dataset.list}`, { method: 'PUT', body: { listed: true } }); toast('Members can see it now. Change this in Edit details.'); route(); } catch (e) { toast(e.message); b.disabled = false; }
+  });
   $$('[data-rmapp]').forEach((b) => b.onclick = async () => {
     if (!confirm(`Remove ${b.dataset.name}? Its tasks and description go too, and any unused credits come back to you. Recordings you already have stay. To keep everything, leave it paused instead.`)) return;
     try { const x = await api(`/api/apps/${b.dataset.rmapp}`, { method: 'DELETE' }); toast(x.released ? `Removed. ${x.released} credit${x.released > 1 ? 's' : ''} returned.` : 'Removed.'); await refreshMe(); route(); }
@@ -595,7 +609,7 @@ async function viewBuild() {
           return;
         }
       }
-      const { app } = await api('/api/apps', { method: 'POST', body: { name: $('#a-name').value, platform: $('#a-platform').value.replace('proto_', ''), prototype: $('#a-platform').value.startsWith('proto_'), category: $('#a-cat').value, link: $('#a-link').value, tagline: $('#a-line').value, goal: $('#a-goal').value } });
+      const { app } = await api('/api/apps', { method: 'POST', body: { name: $('#a-name').value, platform: $('#a-platform').value.replace('proto_', ''), prototype: $('#a-platform').value.startsWith('proto_'), category: $('#a-cat').value, link: $('#a-link').value, tagline: $('#a-line').value, goal: $('#a-goal').value, listed: !!$('#a-listed')?.checked } });
       const logo = $('#a-logo').files[0]; let logoError = '';
       if (logo) await sendLogo(logo, app.id).catch((e) => { logoError = ` But the logo didn't save: ${e.message}`; });
       if (free) { toast(`Added.${logoError}`); window.scrollTo(0, 0); route(); return; }
@@ -626,6 +640,7 @@ async function viewEditApp(_m, params) {
       <div class="field"><label for="e-link">Link</label><input id="e-link" type="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="500" value="${esc(a.link)}" aria-describedby="e-link-h"><p class="hint" id="e-link-h">${LINK_HINTS[a.platform] || ''}</p><div aria-live="polite" id="e-recheck"></div></div>
     </div>
     ${lookFields('e', a)}
+    ${state.me.is_owner ? '' : listedField('e', a.listed)}
     ${task}
     <div class="row"><button type="submit">Save changes</button><a href="#/build" class="link">Cancel</a></div>
   </form>`;
@@ -642,7 +657,7 @@ async function viewEditApp(_m, params) {
     const changed = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== a[k]));
     go.disabled = true;
     try {
-      const { app } = await api(`/api/apps/${a.id}`, { method: 'PUT', body: { ...changed, tagline: $('#e-line').value, ...($('#e-goal') ? { goal: $('#e-goal').value } : {}) } });
+      const { app } = await api(`/api/apps/${a.id}`, { method: 'PUT', body: { ...changed, tagline: $('#e-line').value, ...($('#e-listed') ? { listed: $('#e-listed').checked } : {}), ...($('#e-goal') ? { goal: $('#e-goal').value } : {}) } });
       const file = $('#e-logo').files[0]; if (file) await sendLogo(file, a.id);
       toast(app.status === 'pending' && a.status === 'approved' ? 'Saved. We\'re checking your new link before testers see it.' : 'Saved.'); location.hash = '#/build';
     } catch (e) { if (e.code === 'bad_app') fieldError(link, e.message); else toast(e.message); go.disabled = false; }
@@ -1061,6 +1076,23 @@ const MEMBER_APP = {
 const memberApps = (apps) => `<section class="test-sec" id="member-apps"><h2>Members' approved apps</h2><p class="small muted">Only you see this list.</p>${apps.length ? `<ul class="records">${apps.map((a) => { const [cls, label, line] = MEMBER_APP[a.state];
   return `<li class="app-row record"><div class="app-head"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong>${tagline(a)}<br><span class="small muted">${esc(a.platform_label)} · ${esc(a.category)} · by ${esc(a.builder)}</span></div></div><div class="app-acts"><span class="chip ${cls}">${label}</span></div></div>
     <div class="row spread test-row"><span class="small">${line(a)}${a.not_offered ? ` You can't take it: ${esc(a.not_offered)}.` : ''}</span><a class="small" href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(a.name)}">Open the app</a></div></li>`; }).join('')}</ul>` : '<div class="card"><p class="empty">No members\' apps are approved yet.</p></div>'}</section>`;
+// Members' apps with no test open right now (owner, 31 Dec 2026). Says why in the app's favour, and never mentions credits.
+const people = (n) => `${n} member${n === 1 ? '' : 's'}`;
+const CLUB_APP = { tested: 'Tested', closed: 'Not open yet', soon: 'Opens soon', testing: 'Being tested' };
+const clubLine = (a) => (a.state === 'testing' ? 'Its test is being done now.' : a.interest ? `<strong>${people(a.interest)} would test it next.</strong>` : a.can_ask ? 'Be the first to say you\'d test it.' : 'No test is open right now.');
+const clubApp = (a) => `<li class="app-row record" data-club="${a.id}"><div class="app-head"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong>${tagline(a)}<br><span class="small muted">${esc(a.platform_label)} · ${esc(a.category)}</span></div></div><div class="app-acts"><span class="chip info">${CLUB_APP[a.state]}</span></div></div>
+  <div class="row spread test-row"><span class="small">${clubLine(a)}</span>${a.can_ask ? `<button type="button" class="secondary" data-want="${a.id}" aria-pressed="${a.asked}" aria-label="I'd test ${esc(a.name)}">${a.asked ? '✓ You\'d test this' : 'I\'d test this'}</button>` : ''}</div></li>`;
+const clubSection = (apps) => (apps.length ? `<section class="test-sec" id="club-apps"><h2>More apps in the club</h2><p class="small muted">Not open for testing right now. Say you'd test one and we'll tell its builder how many people are waiting.</p><ul class="records">${apps.map(clubApp).join('')}</ul></section>` : '');
+function wireClub(apps) {
+  $$('[data-want]').forEach((b) => b.onclick = async () => {
+    const a = apps.find((x) => x.id === b.dataset.want); b.disabled = true;
+    try {
+      Object.assign(a, await api(`/api/apps/${a.id}/interest`, { method: a.asked ? 'DELETE' : 'POST' }));
+      $(`[data-club="${a.id}"]`).outerHTML = clubApp(a); wireClub(apps); $(`[data-want="${a.id}"]`).focus();
+      toast(a.asked ? `We'll tell ${a.name}'s builder. They see the number, not your name.` : 'Taken off.');
+    } catch (e) { toast(e.message); b.disabled = false; }
+  });
+}
 // What the tester is told about the builder watching. Null when we can't know: opened before 30 Dec 2026, or in the iPhone app.
 function seenBy(t) {
   const r = t.recording; if (!r || r.deleted || !['delivered', 'rated'].includes(t.status)) return null;
@@ -1072,6 +1104,7 @@ function seenBy(t) {
 async function viewQueue() {
   const [lap, ph, an, { tests }] = await Promise.all([...['laptop', 'iphone', 'android'].map((d) => api(`/api/queue?device=${d}`)), api('/api/assignments/mine')]);
   const theirs = state.me.is_owner ? (await api('/api/admin/member-apps')).apps : null;
+  const more = state.me.is_owner ? [] : (await api('/api/club-apps').catch(() => ({ apps: [] }))).apps;
   const has = (d) => (state.me.devices || []).includes(d);
   const cur = lap.current;
   an.items = an.items.filter((i) => !ph.items.some((x) => x.request_id === i.request_id)); // websites work on either phone
@@ -1097,7 +1130,9 @@ async function viewQueue() {
   ${theirs ? memberApps(theirs) : ''}
   ${first.map(section).join('')}
   ${tests.length ? '<section class="test-sec"><h2>My tests</h2><div id="mine"></div></section>' : ''}
-  ${others.map(section).join('')}`;
+  ${others.map(section).join('')}
+  ${clubSection(more)}`;
+  wireClub(more);
   $$('[data-report-app]').forEach((b) => b.onclick = () => reportDialog('request', b.dataset.reportApp));
   $$('[data-claim]').forEach((b) => b.onclick = async () => {
     try { const { assignment } = await api(`/api/queue/${b.dataset.claim}/claim`, { method: 'POST' }); location.hash = `#/do/${assignment.id}`; } catch (e) { toast(e.message); route(); }
