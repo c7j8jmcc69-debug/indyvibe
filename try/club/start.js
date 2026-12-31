@@ -9,6 +9,7 @@ const started = { get: () => { try { return JSON.parse(sessionStorage.getItem(ST
 const RECORDING_NOTICE = '<p class="note info"><strong>When you test an app, its builder gets your screen recording, your voice and your first name.</strong> Recordings can show personal things on your screen, so turn on Do Not Disturb first.</p>';
 const EXAMPLE_LINES = ['Tells you which song is playing.', 'Teaches you a language in a few minutes a day.', 'Gets you leftover food from cafés for less.', 'Finds you the quickest way across the city.',
   'Turns clothes you don\'t wear into money.', 'Records your runs and shows you getting fitter.', 'Helps you calm down and sleep better.'];
+const NO_SEARCH = 'We can\'t search the App Store just now. Paste your app\'s link instead, and we\'ll take it from there.';
 const EXTRA_STEPS = 3; const START_GOAL_MAX = 280;
 const looksLikeLink = (q) => /^https?:\/\//i.test(q) || /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(q);
 const goodIcon = (s) => (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s || '') ? s : null);
@@ -60,7 +61,7 @@ async function viewStart(m, params) {
     const q = (params.get('q') || '').trim().slice(0, 200); const link = params.get('link') || '';
     history.replaceState(null, '', '#/start');
     if (/^https:\/\/apps\.apple\.com\/\S+\/id\d+$/.test(link) && params.get('name')) { pick({ name: params.get('name').slice(0, 80), link, category: params.get('category'), paid: params.get('paid') === '1' }); return; }
-    if (params.get('add') || looksLikeLink(q)) { if (looksLikeLink(q)) { s.link = q; s.name = ''; } else { s.name = q; s.link = ''; } delete s.note; go('add'); return; }
+    if (params.get('add') || looksLikeLink(q)) { if (looksLikeLink(q)) { s.link = q; s.name = ''; } else { s.name = q; s.link = ''; } if (params.get('down')) s.note = NO_SEARCH; else delete s.note; go('add'); return; }
     s.q = q;
   }
   // Someone opening a later step without the earlier ones starts at the first one they're missing.
@@ -84,8 +85,9 @@ function startFind({ s, save, go, page, pick, inside }) {
     s.q = q; save(); box.innerHTML = '<p class="muted">Searching the App Store…</p>';
     let d; try { d = await api(`/api/start/find?q=${encodeURIComponent(q)}`); } catch (e) { d = { apps: [], error: e.message }; }
     if (!box.isConnected || s.q !== q) return;
+    if (d.down) { s.name = q; s.q = ''; s.link = ''; /* no q, or "Back to search" would search again and land here */ s.note = NO_SEARCH; go('add'); return; }
     box.innerHTML = d.apps.length ? `<h2 class="start-h">Is it one of these?</h2><ul class="start-found">${d.apps.map((a, k) => `<li><button type="button" data-pick="${k}">${appIcon({ ...a, icon: goodIcon(a.icon) })}<span class="grow"><strong>${esc(a.name)}</strong><br><span class="small muted">${esc(a.maker)}</span></span><span class="small muted">App Store</span></button></li>`).join('')}</ul>`
-      : `<p class="note">${d.error ? esc(d.error) : d.down ? 'We can\'t search the App Store just now. You can add your app yourself: it only takes a name and a link.' : `We couldn't find "${esc(q)}" in the App Store. You can add it yourself.`}</p>`;
+      : `<p class="note">${d.error ? esc(d.error) : `We couldn't find "${esc(q)}" in the App Store. You can add it yourself.`}</p>`;
     $$('[data-pick]', box).forEach((b) => b.onclick = () => pick(d.apps[b.dataset.pick]));
   };
   $('#s-find').onsubmit = (ev) => { ev.preventDefault(); find(); };
@@ -97,7 +99,7 @@ function startAdd({ s, go, page, setApp }) {
   page(`<h1>Add it yourself</h1>${s.note ? `<p class="note">${esc(s.note)}</p>` : ''}
     <form id="s-manual" novalidate><section class="card">
       <div class="field"><label for="s-name">App name</label><input id="s-name" maxlength="80" autocomplete="off" value="${esc(s.name || '')}"></div>
-      <div class="field"><label for="s-link">Link</label><input id="s-link" maxlength="500" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="yourapp.com" value="${esc(s.link || '')}" aria-describedby="s-link-h"><p class="hint" id="s-link-h">Your website, Google Play link, TestFlight link or prototype.</p></div>
+      <div class="field"><label for="s-link">Link</label><input id="s-link" maxlength="500" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="yourapp.com" value="${esc(s.link || '')}" aria-describedby="s-link-h"><p class="hint" id="s-link-h">Its App Store, Google Play or TestFlight page, your website or a prototype.</p></div>
       <p id="s-kind" role="status"></p>
       <div class="pick" id="s-where" role="group" aria-labelledby="s-where-h"><strong id="s-where-h">Where should people try it?</strong><div class="row">${[['web_mobile', 'On a phone'], ['web_desktop', 'On a laptop']].map(([v, l]) => `<button type="button" class="secondary" data-where="${v}" aria-pressed="${(s.where || 'web_mobile') === v}">${l}</button>`).join('')}</div></div></section>
       <div class="row start-go"><button type="submit" class="primary">Add this app</button><button type="button" class="link" id="s-back">Back to search</button></div></form>`);

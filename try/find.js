@@ -32,7 +32,7 @@
     var stop = new AbortController(); setTimeout(function () { stop.abort(); }, 8000);
     window.IV_TRY.find(q)
       .then(function (d) { if (d.down) throw 'down'; if (mine === last) show(d.apps, q); })
-      .catch(function () { if (mine === last) location.href = to({ q: q, add: 1 }); })
+      .catch(function () { if (mine === last) location.href = to({ q: q, add: 1, down: 1 }); })
       .then(function () { button.removeAttribute('aria-disabled'); });
   }
   box.hidden = false; document.getElementById('find-plain').hidden = true;
