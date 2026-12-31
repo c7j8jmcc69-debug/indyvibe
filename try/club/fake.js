@@ -83,7 +83,7 @@
     document.body.classList.remove('testing');
     m.innerHTML = '<section class="card stack" style="max-width:560px;margin:0 auto"><h1>We\'ll skip the recording</h1><p>In the real club you\'d now record your screen and voice while you try ' + QUEUE[a.request_id].app.name + ', for about 10 minutes, then send it.</p>' +
       '<p><strong>In this practice copy, we\'ve pretended you did. Your test has been sent.</strong></p>' + (opened ? '<p class="note ok"><strong><span id="opened-app"></span> is now open for its free test.</strong> In the real club, we\'d email you when your recording is ready.</p>' : '') +
-      '<div><a class="btn lime" href="#/build">Carry on</a></div></section>';
+      '<div><a class="btn" href="#/build">Carry on</a></div></section>';
     if (opened) document.getElementById('opened-app').textContent = opened.name;
     window.scrollTo(0, 0);
   };
@@ -96,7 +96,8 @@
   }, true);
   var ready = function () { // the real button waits for a real microphone check, so ours decides instead
     var go = document.getElementById('go'); var mic = document.getElementById('mic'); if (!go || !mic) return;
-    go.disabled = !(mic.dataset.ok && Array.prototype.every.call(document.querySelectorAll('.bc'), function (c) { return c.checked; }));
+    var all = document.querySelectorAll('.bc').length + 1; var done = document.querySelectorAll('.bc:checked').length + (mic.dataset.ok ? 1 : 0);
+    go.disabled = done < all; var text = document.getElementById('go-text'); if (text) text.textContent = done < all ? 'Start recording \u00b7 ' + done + ' of ' + all + ' ready' : 'Start recording';
   };
   document.addEventListener('change', function (ev) { if (ev.target.classList && ev.target.classList.contains('bc')) setTimeout(ready, 0); });
 

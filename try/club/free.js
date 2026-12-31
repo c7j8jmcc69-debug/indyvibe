@@ -19,15 +19,15 @@ async function viewFreeList() {
   const waiting = tests.filter((t) => t.place).sort((a, b) => a.place - b.place); const queue = waiting.filter((t) => t.stage === 'owner'); const others = waiting.filter((t) => t.stage !== 'owner');
   const STAGE = { open: ['info', 'Open to members'], taken: ['ok', 'Being tested'], locked: ['info', 'Hasn\'t given a test'], refused: ['warn', 'Task turned down'] }; const rest = tests.filter((t) => !t.place);
   main.innerHTML = `<h1>Free tests</h1>
-  <section class="card"><h2>Yours to record (${queue.length})</h2><p class="muted">${week.done} sent this week. Only members who joined before the change on 27 December 2026 can end up here, unless you choose to record one yourself.</p>
-    ${queue.length ? `<ul class="list">${queue.map((t) => `<li class="row spread"><div><a href="#/free/${t.id}"><strong>${esc(t.app_name)}</strong></a><div class="small muted">For ${esc(t.builder)} · promised by ${byDate(t.due)}${t.replacement ? ' · replaces a poor test' : ''}</div></div>${freeChip(t.status)}</li>`).join('')}</ul>` : '<p class="muted" style="margin:0">Nothing to do.</p>'}</section>
-  ${others.length ? `<section class="card"><h2>With members (${others.length})</h2><p class="muted">You only step in for one with a date, if nobody finishes it by the Friday before.</p><ul class="list">${others.map((t) => `<li class="row spread"><div><a href="#/free/${t.id}"><strong>${esc(t.app_name)}</strong></a><div class="small muted">For ${esc(t.builder)}${t.due ? ` · promised by ${byDate(t.due)}` : ''}</div></div><span class="chip ${STAGE[t.stage][0]}">${STAGE[t.stage][1]}</span></li>`).join('')}</ul></section>` : ''}
+  <section class="test-sec"><h2>Yours to record (${queue.length})</h2><p class="muted">${week.done} sent this week. Only members who joined before the change on 27 December 2026 can end up here, unless you choose to record one yourself.</p>
+    ${queue.length ? `<ul class="records">${queue.map((t) => `<li class="app-row record bare"><div class="app-head"><div><a href="#/free/${t.id}"><strong>${esc(t.app_name)}</strong></a><div class="small muted">For ${esc(t.builder)} · promised by ${byDate(t.due)}${t.replacement ? ' · replaces a poor test' : ''}</div></div><div class="app-acts">${freeChip(t.status)}</div></div></li>`).join('')}</ul>` : '<p class="muted" style="margin:0">Nothing to do.</p>'}</section>
+  ${others.length ? `<section class="test-sec"><h2>With members (${others.length})</h2><p class="muted">You only step in for one with a date, if nobody finishes it by the Friday before.</p><ul class="records">${others.map((t) => `<li class="app-row record bare"><div class="app-head"><div><a href="#/free/${t.id}"><strong>${esc(t.app_name)}</strong></a><div class="small muted">For ${esc(t.builder)}${t.due ? ` · promised by ${byDate(t.due)}` : ''}</div></div><div class="app-acts"><span class="chip ${STAGE[t.stage][0]}">${STAGE[t.stage][1]}</span></div></div></li>`).join('')}</ul></section>` : ''}
   <form id="ff" class="card" novalidate><h2>Add one yourself</h2><p class="muted small">For someone without an account.</p>
     <div class="field"><label for="f-name">App name</label><input id="f-name" maxlength="80" autocomplete="off"></div>
     <div class="field"><label for="f-link">Link to the app</label><input id="f-link" type="url" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="https://"><p class="hint">TestFlight, App Store, Google Play (testing or live) or website.</p></div>
-    <div class="field"><label for="f-goal">What should a new user manage to do?</label><textarea id="f-goal" maxlength="400" aria-describedby="f-goal-h"></textarea><p class="hint" id="f-goal-h">A goal, not the buttons to press. For example: "Set up a reminder to water a basil plant every 3 days."</p></div>
+    <div class="field"><label for="f-goal">What should someone new manage to do?</label><textarea id="f-goal" maxlength="400" aria-describedby="f-goal-h"></textarea><p class="hint" id="f-goal-h">A goal, not the buttons to press. For example: "Set up a reminder to water a basil plant every 3 days."</p></div>
     <button type="submit">Add test</button></form>
-  <section class="card"><h2>Other tests (${rest.length})</h2>${rest.length ? `<ul class="list">${rest.map((t) => `<li class="row spread"><div><a href="#/free/${t.id}"><strong>${esc(t.app_name)}</strong></a><div class="small muted">Added ${fmtDate(t.created_at)}${t.played_at ? ` · first played ${fmtDate(t.played_at)}` : ''}</div></div>${sharedChip(t)}</li>`).join('')}</ul>` : '<p class="muted">None yet.</p>'}</section>`;
+  <section class="test-sec"><h2>Other tests (${rest.length})</h2>${rest.length ? `<ul class="records">${rest.map((t) => `<li class="app-row record bare"><div class="app-head"><div><a href="#/free/${t.id}"><strong>${esc(t.app_name)}</strong></a><div class="small muted">Added ${fmtDate(t.created_at)}${t.played_at ? ` · first played ${fmtDate(t.played_at)}` : ''}</div></div><div class="app-acts">${sharedChip(t)}</div></div></li>`).join('')}</ul>` : '<p class="muted">None yet.</p>'}</section>`;
   $('#ff').onsubmit = async (ev) => {
     ev.preventDefault();
     try { const { test } = await api('/api/free', { method: 'POST', body: { app_name: $('#f-name').value, link: $('#f-link').value, goal: $('#f-goal').value } }); location.hash = `#/free/${test.id}`; }
@@ -79,7 +79,7 @@ function freeReady(t) {
     <li>Turn on Do Not Disturb.</li>
     <li>Open Control Centre, <strong>touch and hold</strong> the record button, and turn the <strong>microphone on</strong>.</li>
     <li>Start recording, come back here and tap Start.</li></ol>
-    <button class="lime" id="fstart">I'm recording: start</button></section>
+    <button id="fstart">I'm recording: start</button></section>
   <section class="card"><h2>The tasks</h2><ol>${t.tasks.map((g) => `<li>${esc(g)}</li>`).join('')}</ol></section>
   <p style="margin-top:16px"><button class="link" id="fskip">I've already recorded it: upload the video</button></p>`;
   $('#fstart').onclick = () => { freeRun.save(t.id, { start: Date.now(), task: 1, marks: [] }); route(); };
@@ -89,8 +89,8 @@ function freeReady(t) {
 
 function freeRunning(t, r) {
   const last = r.task === t.tasks.length;
-  main.innerHTML = `<p class="row spread"><strong>Task ${r.task} of ${t.tasks.length}</strong><span class="row"><i class="rec-dot" aria-hidden="true"></i><span id="fclock"></span></span></p>
-  <section class="card stack"><h1 style="font-size:1.5rem">${esc(t.tasks[r.task - 1])}</h1><p class="muted"><strong>Read the task out loud first.</strong> Then say what you're looking for, what you expect and what surprises you.</p>${freeOpen(t, 'lime')}</section>
+  main.innerHTML = `<p class="row spread"><strong>Task ${r.task} of ${t.tasks.length}</strong><span class="row"><span class="rec"><i class="rec-dot" aria-hidden="true"></i>Recording · <span id="fclock"></span></span></span></p>
+  <section class="card stack"><h1>${esc(t.tasks[r.task - 1])}</h1><p class="muted"><strong>Read the task out loud first.</strong> Then say what you're looking for, what you expect and what surprises you.</p>${freeOpen(t)}</section>
   <section class="card stack"><button class="secondary" id="fstuck" style="width:100%;justify-content:center">I got stuck just now</button>
     <button id="fnext" style="width:100%;justify-content:center">${last ? 'Finished' : 'Done: next task'}</button>
     <p class="small muted" id="fcount" aria-live="polite"></p></section>
@@ -219,8 +219,8 @@ function freeReview(t) {
   <section class="card"><label for="fworked">What worked?</label><textarea id="fworked" maxlength="500">${esc(t.worked)}</textarea></section>
   <section class="card stack" id="fshare">${shared ? `<h2>${t.builder ? 'Sent' : 'Send it'}</h2><p>${t.builder ? `We've emailed ${esc(t.builder)} the link.` : 'The builder can watch with this link, no sign-in.'}</p>
     ${t.played_at ? `<p class="small">First played ${fmtDate(t.played_at)}. Anyone with the link can play it, so it may not have been ${t.builder ? esc(t.builder) : 'the builder'}.</p>` : t.play_unknown ? '' : '<p class="small">Nobody has pressed play yet.</p>'}
-    <div class="row"><button class="lime" id="fcopy">Copy message</button><a class="btn secondary" href="${esc(t.share_path)}" target="_blank" rel="noopener">See their page</a></div>`
-    : `<h2>${t.builder ? `Send it to ${esc(t.builder)}` : 'Make the builder\'s link'}</h2><label class="check"><input type="checkbox" id="fok"> I've checked nothing private shows in the video</label><button class="lime" id="fmake" disabled>${t.builder ? `Email it to ${esc(t.builder)}` : 'Make the link'}</button>`}</section>`;
+    <div class="row"><button id="fcopy">Copy message</button><a class="btn secondary" href="${esc(t.share_path)}" target="_blank" rel="noopener">See their page</a></div>`
+    : `<h2>${t.builder ? `Send it to ${esc(t.builder)}` : 'Make the builder\'s link'}</h2><label class="check"><input type="checkbox" id="fok"> I've checked nothing private shows in the video</label><button id="fmake" disabled>${t.builder ? `Email it to ${esc(t.builder)}` : 'Make the link'}</button>`}</section>`;
   const v = $('#fv');
   const save = () => { // one at a time, in order, so a slow save can't overwrite a newer one
     const body = { points, worked: $('#fworked').value, start_offset_ms: offset, ...($('#fsum') ? { summary: $('#fsum').value, show_ai: $('#fshow').checked } : {}) };

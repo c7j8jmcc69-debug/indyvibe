@@ -88,7 +88,7 @@ async function viewStart(m, params) {
 
 function startFind({ s, save, go, page, pick, inside }) {
   page(`<h1>Which app do you want tested?</h1>
-    <form id="s-find" novalidate><label for="s-q">Its name</label><div class="start-search"><input id="s-q" maxlength="200" value="${esc(s.q || '')}" autocomplete="off" spellcheck="false"><button type="submit" class="primary">Find it</button></div></form>
+    <form id="s-find" novalidate><label for="s-q">Its name</label><div class="start-search"><input id="s-q" maxlength="200" value="${esc(s.q || '')}" autocomplete="off" spellcheck="false"><button type="submit">Find it</button></div></form>
     <div id="s-found" role="status"></div>
     <div class="row"><span>Android app, website or not there?</span><button type="button" class="secondary" id="s-add">Add it yourself</button></div>
     ${inside ? '' : '<p class="small muted">Already a member? <a href="#/signin">Sign in</a>. Just here to test? <a href="#/join">Join free</a>.</p>'}`);
@@ -116,7 +116,7 @@ function startAdd({ s, go, page, setApp }) {
       <div class="field"><label for="s-link">Link</label><input id="s-link" maxlength="500" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="yourapp.com" value="${esc(s.link || '')}" aria-describedby="s-link-h"><p class="hint" id="s-link-h">Its App Store, Google Play or TestFlight page, your website or a prototype.</p></div>
       <p id="s-kind" role="status"></p>
       <div class="pick" id="s-where" role="group" aria-labelledby="s-where-h"><strong id="s-where-h">Where should people try it?</strong><div class="row">${[['web_mobile', 'On a phone'], ['web_desktop', 'On a laptop']].map(([v, l]) => `<button type="button" class="secondary" data-where="${v}" aria-pressed="${(s.where || 'web_mobile') === v}">${l}</button>`).join('')}</div></div></section>
-      <div class="row start-go"><button type="submit" class="primary">Add this app</button><button type="button" class="link" id="s-back">Back to search</button></div></form>`);
+      <div class="row start-go"><button type="submit">Add this app</button><button type="button" class="link" id="s-back">Back to search</button></div></form>`);
   const kind = () => { const k = linkKind($('#s-link').value.trim()); $('#s-kind').innerHTML = k ? `We'll test it as an <strong>${k === 'ios' ? 'iPhone app' : 'Android app'}</strong>.` : ''; $('#s-kind').hidden = !k; $('#s-where').hidden = !!k; return k; };
   $('#s-link').oninput = () => { s.link = $('#s-link').value; kind(); }; $('#s-name').oninput = () => { s.name = $('#s-name').value; }; kind();
   $$('[data-where]').forEach((b) => b.onclick = () => { s.where = b.dataset.where; $$('[data-where]').forEach((x) => x.setAttribute('aria-pressed', x === b)); });
@@ -138,7 +138,7 @@ function startWhat({ s, save, go, page, inside, key }) {
     <h1>What does it do for people?</h1>
     <form id="s-what" novalidate><div class="field"><label for="s-line">One line is enough. Say it like you'd tell a friend.</label><textarea id="s-line" rows="2" maxlength="120">${esc(s.line || '')}</textarea></div>
       <section aria-labelledby="s-eg-h"><h2 class="start-h" id="s-eg-h">Examples of a good line</h2><div class="start-eg" tabindex="0" role="group" aria-label="Example lines"><div class="run"><ul>${EXAMPLE_LINES.map((_, k) => card(k)).join('')}</ul><ul aria-hidden="true">${EXAMPLE_LINES.map((_, k) => card(k)).join('')}</ul></div></div></section>
-      <div class="row start-go"><button type="submit" class="primary">Write my test</button><button type="button" class="link" id="s-back">Back</button></div></form>`);
+      <div class="row start-go"><button type="submit">Write my test</button><button type="button" class="link" id="s-back">Back</button></div></form>`);
   const pass = botCheck($('#s-what'), 'start', inside ? null : key, true);
   if (!inside && key) $('#s-what').insertAdjacentHTML('beforeend', '<p class="small muted">Our AI writes the test, and Cloudflare checks that you\'re a person, not a bot. <a href="../privacy.html#bot-check">How it works</a></p>');
   $('#s-change').onclick = () => go('find'); $('#s-back').onclick = () => go(s.manual ? 'add' : 'find');
@@ -188,7 +188,7 @@ function startTest(ctx, editing = false, focus = '') {
       ${listedField('s', s.listed !== false)}
       <details ${s.login ? 'open' : ''}><summary><strong>Does it need a login?</strong></summary><div class="field"><label for="s-login">A test login, never a real one</label><input id="s-login" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="test@example.com / a made-up password" value="${esc(s.login || '')}"><p class="hint">Testers see it with the main job.</p></div></details></section>
       <div id="s-warn" aria-live="polite"></div>
-      <div class="row start-go"><button type="submit" class="primary">Use this test</button><button type="button" class="link" id="s-back">Back</button></div></form>`);
+      <div class="row start-go"><button type="submit">Use this test</button><button type="button" class="link" id="s-back">Back</button></div></form>`);
   autoGrow(main);
   const again = (e, f) => { save(); const y = window.scrollY; startTest(ctx, e, f); window.scrollTo(0, y); if (f && $(f)) $(f).focus(); };
   const warn = () => { const w = scriptWarningsLocal({ intro: '', tasks: [startGoal(s), ...startSteps(s)].map((g) => ({ goal: g })), value_question: '' });
@@ -226,7 +226,7 @@ function startTest(ctx, editing = false, focus = '') {
   $('#s-use').onsubmit = async (ev) => {
     ev.preventDefault(); if (!startCategory(s)) { fieldError($('#s-cat'), 'Choose a category: it decides who tests your app.'); return; }
     s.steps = startSteps(s); save(); if (!inside) { go('join'); return; }
-    const b = $('#s-use [type=submit]'); b.disabled = true; await startFinish(s).catch((e) => toast(e.message)); b.disabled = false;
+    const b = $('#s-use [type=submit]'); b.disabled = true; await startFinish(s).catch((e) => formError($('#s-use'), e.message)); b.disabled = false;
   };
   if (focus && $(focus)) $(focus).focus();
 }
@@ -241,11 +241,11 @@ function startJoin({ s, go, page, key }) {
         <p class="note small" id="j-qc" role="status" hidden>Sorry, we can't offer membership in Quebec yet. We haven't saved your details.</p></div>
       <label class="check"><input type="checkbox" id="j-ok"> <span>I'm 18 or over, and I agree to the <a href="../terms.html">terms</a>. The <a href="../privacy.html">privacy policy</a> says how we use your details.</span></label><p class="err" id="j-terms-err" role="alert" hidden>Tick the box to accept the terms.</p>
       <label class="check"><input type="checkbox" id="j-tips"> <span>Don't email me about getting more tests.</span></label></section>
-      <div class="row start-go"><button type="submit" class="primary" id="j-go">Email me a code</button><button type="button" class="link" id="s-back">Back</button></div></form>
+      <div class="row start-go"><button type="submit" id="j-go">Email me a code</button><button type="button" class="link" id="s-back">Back</button></div></form>
     <p class="small muted">No card needed. Nothing starts charging later. We're based in the UK and use services in the EU and US.</p></div>
     <form id="jc" class="card start-wait" hidden novalidate><img class="mascot" src="indy-envelope.webp" width="400" height="341" alt=""><h1>Check your email</h1><p>We've sent a 6-digit code to <strong id="j-to"></strong>. It works for 15 minutes.</p>
       <div class="field"><label for="j-code">Code</label><input id="j-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"><p class="hint" id="j-dev"></p></div>
-      <button type="submit" class="primary">Save my app</button><button type="button" class="link" id="j-back">Change my details</button>${againHtml}</form>`);
+      <button type="submit">Save my app</button><button type="button" class="link" id="j-back">Change my details</button>${againHtml}</form>`);
   let email = ''; const pass = botCheck($('#j'), 'join', key, true); const qc = () => $('#j-country').value === 'QC';
   const termsErr = (on) => { $('#j-terms-err').hidden = !on; for (const [k, v] of [['aria-invalid', 'true'], ['aria-describedby', 'j-terms-err']]) if (on) $('#j-ok').setAttribute(k, v); else $('#j-ok').removeAttribute(k); };
   $('#j-ok').onchange = () => termsErr(false);
@@ -262,13 +262,13 @@ function startJoin({ s, go, page, key }) {
       $('#s-joining').hidden = true; $('#jc').hidden = false; $('#j-to').textContent = email; if (d.dev_code) $('#j-dev').textContent = `Development only: ${d.dev_code}`; $('#j-code').focus();
     };
     $('#j-go').disabled = true;
-    try { await send(); offerAgain($('#jc'), send); } catch (e) { if (['email_failed', 'bad_email'].includes(e.code)) fieldError($('#j-email'), e.message); else toast(e.message); }
+    try { await send(); offerAgain($('#jc'), send); } catch (e) { if (['email_failed', 'bad_email'].includes(e.code)) fieldError($('#j-email'), e.message); else formError($('#j'), e.message); }
     if ($('#j-go')) $('#j-go').disabled = qc();
   };
   $('#jc').onsubmit = async (ev) => {
     ev.preventDefault(); const b = $('#jc [type=submit]'); if (b.disabled) return; b.disabled = true;
     try { await api('/api/auth/verify', { method: 'POST', body: { email, code: $('#j-code').value, kind: 'web' } }); await refreshMe(); await startFinish(s); }
-    catch (e) { if ($('#j-code') && ['bad_code', 'code_expired'].includes(e.code)) fieldError($('#j-code'), e.message); else toast(e.message); }
+    catch (e) { if ($('#j-code') && ['bad_code', 'code_expired'].includes(e.code)) fieldError($('#j-code'), e.message); else if ($('#jc')) formError($('#jc'), e.message); else toast(e.message); }
     if (b.isConnected) b.disabled = false;
   };
   $('#j-back').onclick = () => { $('#s-joining').hidden = false; $('#jc').hidden = true; };
@@ -301,7 +301,7 @@ async function viewReady() {
       <li>${tick}<div><strong>First test written</strong><span class="small muted">${n ? `One main job, plus ${n === 1 ? 'a step' : `${n} steps`} you added.` : 'One clear job for a stranger to do.'}</span></div></li>
       <li><span class="num lime" aria-hidden="true">3</span><div class="stack"><div><strong>Test someone else's app</strong><br><span class="small muted">About 15 minutes. Yours opens as soon as you send it.</span></div>
         <div class="pick" role="group" aria-labelledby="r-dev"><strong id="r-dev">What can you test on?</strong><div class="row">${[['iphone', 'iPhone'], ['android', 'Android phone'], ['laptop', 'Laptop']].map(([v, l]) => `<button type="button" class="secondary" data-dev="${v}" aria-pressed="${mine.has(v)}">${l}</button>`).join('')}</div><p class="err" id="r-err" role="alert" hidden>Choose at least one.</p></div>
-        ${RECORDING_NOTICE}<div><button type="button" class="primary" id="r-go">Choose an app to test</button></div></div></li></ol></section>
+        ${RECORDING_NOTICE}<div><button type="button" id="r-go">Choose an app to test</button></div></div></li></ol></section>
     <p style="text-align:center"><a class="btn link" href="#/build">I'll do this later</a></p></div>`;
   const keep = () => api('/api/me', { method: 'PUT', body: { devices: [...mine] } });
   $$('[data-dev]').forEach((b) => b.onclick = () => { const d = b.dataset.dev; if (!mine.delete(d)) mine.add(d); b.setAttribute('aria-pressed', mine.has(d)); $('#r-err').hidden = true; });
