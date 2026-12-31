@@ -25,6 +25,8 @@ a{color:#16130F} a:focus-visible{outline:3px solid #FF8A5B;outline-offset:3px}
 footer{background:#16130F;color:#B9AF9F;font-size:14px} footer div{max-width:760px;margin:0 auto;padding:24px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px} footer a{color:#E9E1D3;margin-left:16px;display:inline-block;padding:6px 0;min-height:24px;box-sizing:border-box}
 @media (max-width:600px){h1{font-size:34px}}
 </style>
+<style>/* iPads and iPhones can turn the company number into a phone link: keep it readable, and looking like the text around it */
+footer .co,footer .co a,footer a[x-apple-data-detectors],footer a[href^="tel:"]{color:#FBF4E8!important;text-decoration:none!important;display:inline!important;margin:0!important;padding:0!important;white-space:nowrap}</style>
 </head>
 <body>
 <header><a href="index.html"><img src="img/favicon.svg" width="32" height="32" alt="">Indy Vibe</a></header>
@@ -105,7 +107,7 @@ Builders can't search or filter members by these answers. We never ask about hea
 <h2>Changes</h2>
 <p>If this policy changes, we'll update this page and the date above, and email members about anything important.</p>
 </main>
-<footer><div><span>© 2026 Indy Vibe Ltd, company number 17646720. <a href="support.html#company" style="margin-left:0">Company details</a> · hello@indyvibe.app</span><span><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="support.html">Support</a></span><span>We count visits without cookies. <a href="privacy.html#visits" style="margin-left:0">Turn it off</a></span></div></footer>
+<footer><div><span>© 2026 Indy Vibe Ltd, company number <span class="co">17646720</span>. <a href="support.html#company" style="margin-left:0">Company details</a> · hello@indyvibe.app</span><span><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="support.html">Support</a></span><span>We count visits without cookies. <a href="privacy.html#visits" style="margin-left:0">Turn it off</a></span></div></footer>
 <script src="visits.js" defer></script>
 </body>
 </html>

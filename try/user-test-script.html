@@ -34,6 +34,8 @@ footer{background:#16130F;color:#B9AF9F;font-size:14px} footer div{max-width:760
 .tpl{background:#fff;border:2px solid #16130F;border-radius:18px;padding:8px 22px}
 li{margin:6px 0}
 </style>
+<style>/* iPads and iPhones can turn the company number into a phone link: keep it readable, and looking like the text around it */
+footer .co,footer .co a,footer a[x-apple-data-detectors],footer a[href^="tel:"]{color:#FBF4E8!important;text-decoration:none!important;display:inline!important;margin:0!important;padding:0!important;white-space:nowrap}</style>
 </head>
 <body>
 <header><a href="index.html"><img src="img/favicon.svg" width="32" height="32" alt="">Indy Vibe</a></header>
@@ -77,7 +79,7 @@ li{margin:6px 0}
 <p>Indy Vibe is a club where builders test each other's apps. Test someone's app, and yours gets a recorded, think-aloud test. Sign up and you're a member. Free membership includes one app and one test.</p>
 <p><a class="btn" href="club/index.html#/join">Get your app tested, free</a></p>
 </main>
-<footer><div><span>© 2026 Indy Vibe Ltd, company number 17646720. <a href="support.html#company" style="margin-left:0">Company details</a> · hello@indyvibe.app</span><span><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="support.html">Support</a></span></div></footer>
+<footer><div><span>© 2026 Indy Vibe Ltd, company number <span class="co">17646720</span>. <a href="support.html#company" style="margin-left:0">Company details</a> · hello@indyvibe.app</span><span><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="support.html">Support</a></span></div></footer>
 <script src="try.js"></script>
 </body>
 </html>

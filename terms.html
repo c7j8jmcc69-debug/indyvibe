@@ -25,6 +25,8 @@ a{color:#16130F} a:focus-visible{outline:3px solid #FF8A5B;outline-offset:3px}
 footer{background:#16130F;color:#B9AF9F;font-size:14px} footer div{max-width:760px;margin:0 auto;padding:24px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px} footer a{color:#E9E1D3;margin-left:16px;display:inline-block;padding:6px 0;min-height:24px;box-sizing:border-box}
 @media (max-width:600px){h1{font-size:34px}}
 </style>
+<style>/* iPads and iPhones can turn the company number into a phone link: keep it readable, and looking like the text around it */
+footer .co,footer .co a,footer a[x-apple-data-detectors],footer a[href^="tel:"]{color:#FBF4E8!important;text-decoration:none!important;display:inline!important;margin:0!important;padding:0!important;white-space:nowrap}</style>
 </head>
 <body>
 <header><a href="index.html"><img src="img/favicon.svg" width="32" height="32" alt="">Indy Vibe</a></header>
@@ -94,7 +96,7 @@ To Indy Vibe Ltd, hello@indyvibe.app: I hereby give notice that I cancel my cont
 <h2>11. Law</h2>
 <p>These terms are governed by the law of England and Wales. If you live in Scotland or Northern Ireland, you can bring a claim in your local courts. If you're a consumer living outside the UK, you keep any rights your own country's law gives you that a contract can't take away, including any right to bring a claim in your local courts.</p>
 </main>
-<footer><div><span>© 2026 Indy Vibe Ltd, company number 17646720. <a href="support.html#company" style="margin-left:0">Company details</a> · hello@indyvibe.app</span><span><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="support.html">Support</a></span><span>We count visits without cookies. <a href="privacy.html#visits" style="margin-left:0">Turn it off</a></span></div></footer>
+<footer><div><span>© 2026 Indy Vibe Ltd, company number <span class="co">17646720</span>. <a href="support.html#company" style="margin-left:0">Company details</a> · hello@indyvibe.app</span><span><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="support.html">Support</a></span><span>We count visits without cookies. <a href="privacy.html#visits" style="margin-left:0">Turn it off</a></span></div></footer>
 <script src="visits.js" defer></script>
 </body>
 </html>
