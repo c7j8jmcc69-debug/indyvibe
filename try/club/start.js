@@ -169,7 +169,7 @@ function startTest(ctx, editing = false, focus = '') {
   const script = freeScript(name, goal, [], s.price || ''); const n = s.steps.length; const cat = startCategory(s);
   const li = (num, title, html, cls = '') => `<li class="${cls}"><span class="num${num ? '' : ' none'}" aria-hidden="true">${num || ''}</span><div>${title ? `<span class="small muted"><strong>${title}</strong></span>` : ''}${html}</div></li>`;
   page(`<div><h1>Here's your first test</h1><p>We wrote it for you. Someone who's never seen ${esc(name)} will follow this script, saying what they think out loud. You get the video.</p></div>
-    <section class="card start-script" aria-labelledby="s-script"><h2 id="s-script">The whole script</h2><ol>
+    <section class="card start-script" aria-labelledby="s-script"><div class="row spread"><h2 id="s-script">The whole script</h2><button type="button" class="secondary" id="preview-test">Preview the test</button></div><ol>
       ${li('', 'To set the scene', `<p>${esc(script.intro)}</p>`)}${li(1, 'First look', `<p>${esc(script.tasks[0].goal)}</p>`)}${li(2, 'Their last time', `<p>${esc(script.tasks[1].goal)}</p>`)}
       ${li(3, '', `<span class="small"><strong>${s.plain && s.task == null ? 'The main job' : 'The main job, written for your app'}</strong></span>${editing ? `<form id="s-edit" class="stack" novalidate><textarea id="s-goal" rows="3" maxlength="${START_GOAL_MAX}" aria-label="The main job" aria-describedby="s-goal-h">${esc(goal)}</textarea>
           <p class="hint" id="s-goal-h">Say the goal, not the buttons to press.</p><div id="s-goal-check" aria-live="polite"></div><div><button type="submit" class="secondary">Done</button></div></form>`
@@ -203,6 +203,8 @@ function startTest(ctx, editing = false, focus = '') {
   $('#s-cat').onchange = () => { s.cat = $('#s-cat').value; save(); $('#s-cat-h').textContent = 'People who build in the same category never test your app.'; };
   $('#s-listed').onchange = () => { s.listed = $('#s-listed').checked; save(); };
   $('#s-login').oninput = () => { s.login = $('#s-login').value; save(); };
+  // Screen by screen, as testers get it: with the added steps, the price and any test login as they stand now.
+  $('#preview-test').onclick = () => previewTest({ name, about: `${kindLabel(s.app)} · about 15 minutes`, link: s.app.link, script: freeScript(name, startPayload(s).goal, startSteps(s), s.price || '') });
   $('#s-back').onclick = () => go('what');
   if (editing) {
     const input = $('#s-goal'); const pass = botCheck($('#s-edit'), 'start', inside ? null : key, true); const settled = new Set([goal]);
