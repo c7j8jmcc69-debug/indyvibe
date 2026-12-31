@@ -30,7 +30,7 @@ a:focus-visible,summary:focus-visible{outline:3px solid #FF8A5B;outline-offset:3
 .sticker2{transform:rotate(2.5deg)}@media (max-width:480px){.sticker2{transform:rotate(1deg)}}
 summary::-webkit-details-marker{display:none}
 details[open] .sign{transform:rotate(45deg)}
-@media (max-width:720px){.hero-h{font-size:46px !important}.sec-h{font-size:36px !important}.hero-indy{width:30% !important;right:-6px !important;bottom:-36px !important}.hero-quote{left:-6px !important;bottom:20px !important;max-width:68%;font-size:13px}}
+@media (max-width:720px){.hero-h{font-size:46px !important}.sec-h{font-size:36px !important}.quote-t{font-size:23px !important}.hero-indy{width:30% !important;right:-6px !important;bottom:-36px !important}.hero-quote{left:-6px !important;bottom:20px !important;max-width:68%;font-size:13px}}
 @media (prefers-reduced-motion:reduce){*{transition:none !important}}
 @media (max-width:480px){.nav-cta,.hero-quote>span:first-child{display:none !important}}
 nav a, footer a { display: inline-block; padding-block: 6px; min-height: 24px; box-sizing: border-box; }
@@ -95,6 +95,13 @@ nav a, footer a { display: inline-block; padding-block: 6px; min-height: 24px; b
 </header>
 <main>
 
+<section id="quote" style="background: #D4F75A; border-bottom: 2px solid #16130F">
+<figure style="max-width: 1000px; margin: 0 auto; padding: 64px 24px; display: flex; flex-direction: column; gap: 24px">
+<blockquote class="quote-t" style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 600; font-size: 32px; line-height: 1.3; letter-spacing: -0.01em">"The feedback I received from Indy Vibe was invaluable. I could see exactly what a person sees when they first use the app, and hear any uncertainty or confusion. That allowed me to pinpoint several onboarding issues and quickly rework the app."</blockquote>
+<figcaption style="font-size: 17px; line-height: 1.5"><strong>Richard</strong>, builder of <a href="https://apps.apple.com/app/id6760188552" rel="noopener" style="color: #16130F; font-weight: 600">Primed</a></figcaption>
+</figure>
+</section>
+
 <section id="how" style="max-width: 1200px; margin: 0 auto; padding: 88px 24px; display: flex; flex-direction: column; gap: 36px">
 <h2 class="sec-h" style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 52px; line-height: 1.02">Start today, free</h2>
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 20px">
@@ -146,21 +153,10 @@ nav a, footer a { display: inline-block; padding-block: 6px; min-height: 24px; b
 </section>
 
 <section id="club" style="max-width: 1200px; margin: 0 auto; padding: 96px 24px; display: flex; flex-wrap: wrap; gap: 48px; align-items: center">
-<div style="flex: 1 1 440px; min-width: 0">
-<div style="width: 100%; min-height: 520px; border-radius: 28px; background: #EADFCB; padding: 32px 28px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 16px">
-<span style="align-self: flex-start; background: #16130F; color: #FBF4E8; border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase">Invented examples, not real members</span>
-<div style="background: #FFFFFF; border: 2px solid #16130F; border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; transform: rotate(-1.5deg)">
-<span style="font-size: 16px; line-height: 1.4">"I thought Start would start the timer, not a new recipe."</span>
-<span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #5E564B"><span style="width: 28px; height: 28px; flex-shrink: 0; aspect-ratio: 1; border-radius: 50%; background: #FFD6A8; border: 2px solid #16130F; color: #16130F; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px">M</span>Maya · Sourdough Timer · 02:41</span>
-</div>
-<div style="background: #FFFFFF; border: 2px solid #16130F; border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; transform: rotate(1.2deg)">
-<span style="font-size: 16px; line-height: 1.4">"Oh, that's clever. I'd actually pay for this bit."</span>
-<span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #5E564B"><span style="width: 28px; height: 28px; flex-shrink: 0; aspect-ratio: 1; border-radius: 50%; background: #C9D6FF; border: 2px solid #16130F; color: #16130F; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px">J</span>Jonah · Shift Swap · 05:10</span>
-</div>
-<div style="background: #FFFFFF; border: 2px solid #16130F; border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; transform: rotate(-0.8deg)">
-<span style="font-size: 16px; line-height: 1.4">"Where's the back button? I'm stuck on this screen."</span>
-<span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #5E564B"><span style="width: 28px; height: 28px; flex-shrink: 0; aspect-ratio: 1; border-radius: 50%; background: #BDE7C9; border: 2px solid #16130F; color: #16130F; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px">P</span>Priya · Plot Planner · 01:03</span>
-</div>
+<div style="flex: 1 1 380px; min-width: 0">
+<div style="border-radius: 28px; background: #16130F; color: #FBF4E8; padding: 36px 32px; display: flex; flex-direction: column; gap: 20px">
+<p style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 600; font-size: 26px; line-height: 1.35">"I'm a product manager. I've watched one round of user testing change a product more than a month of building. It shouldn't cost more than the app."</p>
+<p style="margin: 0; font-size: 16px; font-weight: 600; color: #D4F75A">Christian, founder</p>
 </div>
 </div>
 <div style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
@@ -168,14 +164,10 @@ nav a, footer a { display: inline-block; padding-block: 6px; min-height: 24px; b
 <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; font-size: 17px; line-height: 1.45">
 <li style="display: flex; gap: 12px"><span style="flex: 0 0 28px; height: 28px; border-radius: 50%; background: #D4F75A; border: 2px solid #16130F; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7l3 3 7-7" fill="none" stroke="#16130F" stroke-width="2.2"></path></svg></span><span><strong>Private.</strong> Only members who take your test get the link, and they agree not to share it.</span></li>
 <li style="display: flex; gap: 12px"><span style="flex: 0 0 28px; height: 28px; border-radius: 50%; background: #D4F75A; border: 2px solid #16130F; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7l3 3 7-7" fill="none" stroke="#16130F" stroke-width="2.2"></path></svg></span><span><strong>Honest.</strong> Builders rate every test. Poor ones earn nothing.</span></li>
-<li style="display: flex; gap: 12px"><span style="flex: 0 0 28px; height: 28px; border-radius: 50%; background: #D4F75A; border: 2px solid #16130F; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7l3 3 7-7" fill="none" stroke="#16130F" stroke-width="2.2"></path></svg></span><span><strong>Not your rivals.</strong> Members aren't matched with apps in their own category.</span></li>
+<li style="display: flex; gap: 12px"><span style="flex: 0 0 28px; height: 28px; border-radius: 50%; background: #D4F75A; border: 2px solid #16130F; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7l3 3 7-7" fill="none" stroke="#16130F" stroke-width="2.2"></path></svg></span><span><strong>Not your rivals.</strong> Members aren't matched with apps in their own category. Our founder may test any app.</span></li>
 <li style="display: flex; gap: 12px"><span style="flex: 0 0 28px; height: 28px; border-radius: 50%; background: #D4F75A; border: 2px solid #16130F; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7l3 3 7-7" fill="none" stroke="#16130F" stroke-width="2.2"></path></svg></span><span><strong>Checked.</strong> We check every app before anyone tests it.</span></li>
 <li style="display: flex; gap: 12px"><span style="flex: 0 0 28px; height: 28px; border-radius: 50%; background: #D4F75A; border: 2px solid #16130F; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7l3 3 7-7" fill="none" stroke="#16130F" stroke-width="2.2"></path></svg></span><span><strong>No review swapping.</strong> Tests are for feedback, never for App Store ratings.</span></li>
 </ul>
-<div style="background: #16130F; color: #FBF4E8; border-radius: 22px; padding: 20px 22px; display: flex; flex-direction: column; gap: 8px">
-<p style="margin: 0; font-size: 17px; line-height: 1.5; color: #E9E1D3">"I'm a product manager. I've watched one round of user testing change a product more than a month of building. It shouldn't cost more than the app."</p>
-<p style="margin: 0; font-size: 15px; font-weight: 600; color: #D4F75A">Christian, founder</p>
-</div>
 </div>
 </section>
 
