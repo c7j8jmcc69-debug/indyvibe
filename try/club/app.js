@@ -29,7 +29,8 @@ function autoGrow(root = document) {
 }
 const LOCAL = false;
 if (LOCAL) $('.proto-bar').hidden = false;
-const info = fetch('/api/info').then((r) => r.json()).then((i) => { if (i.beta) $('.beta-bar').hidden = false; return i; }).catch(() => ({}));
+let openCats = false; // builders choose whether people who build in the same category can test their app. Set before any form is drawn: they all wait for info
+const info = fetch('/api/info').then((r) => r.json()).then((i) => { if (i.beta) $('.beta-bar').hidden = false; openCats = !!i.open_categories; return i; }).catch(() => ({}));
 const isFree = () => state.me?.plan === 'free';
 const FIVE = 5; // tests we recommend per app (src/first-test.js has the same number)
 const byDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -62,7 +63,10 @@ const lookFields = (id, a = {}) => `<div class="grid two">
   <div class="field"><label for="${id}-logo">Logo (optional)</label><input id="${id}-logo" type="file" accept="image/*"><p class="hint">${a.icon ? 'Choose a picture to replace the one shown.' : 'Leave this empty and we\'ll look for one on your store page or website.'}</p></div></div>`;
 // Shown to other members while no test is open. Off for apps added before this existed, until their builder says yes.
 const listedField = (id, on) => `<div class="field"><label class="check"><input type="checkbox" id="${id}-listed" ${on ? 'checked' : ''} aria-describedby="${id}-listed-h"> <span>Show it to members when it isn't open for testing</span></label>
-  <p class="hint" id="${id}-listed-h">They see its name, logo, one line and category, never its link. People who build in the same category never see it. The rest can say they'd test it, and you see how many.</p></div>`;
+  <p class="hint" id="${id}-listed-h">They see its name, logo, one line and category, never its link. ${openCats ? 'They' : 'People who build in the same category never see it. The rest'} can say they'd test it, and you see how many.</p></div>`;
+// Under the category. New apps start open to everyone; an app added before this keeps the old promise until its builder unticks it.
+const sameField = (id, on) => `<label class="check"><input type="checkbox" id="${id}-same" ${on ? 'checked' : ''} aria-describedby="${id}-same-h"> <span>Hide it from people who build in the same category</span></label>
+  <p class="hint" id="${id}-same-h">With this off, more people can test your app. With it on, possible rivals in your category can't see it.</p>`;
 
 // Owner only: "View as a free tester". The server answers as if for a new free account and refuses to save (src/preview.js).
 const DEVICE_SETS = [['iphone,android,laptop', 'All devices'], ['iphone', 'iPhone only'], ['android', 'Android only'], ['laptop', 'Laptop only'], ['iphone,laptop', 'iPhone and laptop']];
@@ -591,7 +595,7 @@ async function viewBuild() {
     // Members who'd test it, or the choice to be seen by them (owner, 31 Dec 2026). Only while there's no test for them to take.
     const would = a.interest ? `<div class="row spread test-row"><span class="small"><strong>${people(a.interest)} would test ${esc(a.name)} next.</strong>${free && a.first_test?.status !== 'locked'
       ? `<br>${state.balance ? `You have ${state.balance} credit${state.balance === 1 ? '' : 's'} saved. ` : ''}Founding members can spend credits on more tests.` : a.first_test?.status === 'locked' ? '<br>Test someone\'s app and yours opens for them.' : ''}</span>${free && a.first_test?.status !== 'locked' ? `<a class="btn lime" href="#/more?app=${a.id}" aria-label="Get more tests of ${esc(a.name)}">Get more tests</a>` : ''}</div>`
-      : a.not_open && !a.listed ? `<div class="row spread test-row"><span class="small"><strong>Let members say they'd test ${esc(a.name)} next.</strong><br>They'd see its name, logo, one line and category, never its link. People who build in the same category won't see it.</span><button type="button" class="secondary" data-list="${a.id}" aria-label="Show ${esc(a.name)} to members">Show it to members</button></div>` : '';
+      : a.not_open && !a.listed ? `<div class="row spread test-row"><span class="small"><strong>Let members say they'd test ${esc(a.name)} next.</strong><br>They'd see its name, logo, one line and category, never its link.${openCats && !a.hide_same ? '' : ' People who build in the same category won\'t see it.'}</span><button type="button" class="secondary" data-list="${a.id}" aria-label="Show ${esc(a.name)} to members">Show it to members</button></div>` : '';
     const body = `${would}${tests.map((r) => testRow(r, a, '', held.length === 1 && r === held[0] ? resume('Resume testing') : '')).join('')}
       ${!tests.length && canAsk ? `<div class="row spread test-row"><span class="small">${a.status === 'pending' && !a.goal ? 'Add test tasks, so we can check your app' : 'No tests yet'}</span><a class="btn lime" href="#/new?app=${a.id}" aria-label="Ask for a test of ${esc(a.name)}">Ask for a test</a></div>` : ''}
       ${tests.length && canAsk && a.status === 'pending' ? `<div class="row ask-more"><button type="button" class="secondary" disabled aria-describedby="${id}-wait">+ Ask for another test</button><span class="small muted" id="${id}-wait">You can ask once we've finished checking your app.</span></div>`
@@ -613,7 +617,7 @@ async function viewBuild() {
         <div class="field"><label for="a-name">App name</label><input id="a-name" required></div>
         <div class="field"><label for="a-platform">What is it?</label><select id="a-platform">${PLATFORMS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
         <div class="field"><label for="a-cat">Category</label><select id="a-cat" required><option value="" selected disabled>Choose a category</option>${CATEGORIES.map((c) => `<option>${c}</option>`).join('')}</select>
-          <p class="hint">Your apps are never tested by people who build in the same category.</p></div>
+          ${openCats ? state.me.is_owner ? '' : sameField('a', false) : '<p class="hint">Your apps are never tested by people who build in the same category.</p>'}</div>
         <div class="field"><label for="a-link">Link</label><input id="a-link" type="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="yourapp.com" required><p class="hint" id="a-link-hint">The address of your web app.</p></div>
       </div>
       <div class="field"><label for="a-goal">Give testers one thing to do</label>
@@ -666,7 +670,7 @@ async function viewBuild() {
   $('#app-form').onsubmit = async (ev) => {
     ev.preventDefault(); const go = $('#app-form button[type=submit]'); if (go.disabled) return;
     $('#a-link').value = withHttps($('#a-link').value);
-    const missing = [!$('#a-name').value.trim() && ['a-name', 'Give your app a name.'], !$('#a-cat').value && ['a-cat', 'Choose a category: it decides who tests your app.'],
+    const missing = [!$('#a-name').value.trim() && ['a-name', 'Give your app a name.'], !$('#a-cat').value && ['a-cat', openCats ? 'Choose a category.' : 'Choose a category: it decides who tests your app.'],
       !/^https:\/\/\S+/.test($('#a-link').value.trim()) && ['a-link', 'Add a link that starts with https://.'], !$('#a-goal').value.trim() && ['a-goal', 'Give testers one thing to do.']].filter(Boolean);
     ['a-name', 'a-cat', 'a-link', 'a-goal'].forEach((id) => clearError($(`#${id}`)));
     if (missing.length) { missing.reverse().forEach(([id, msg], i) => fieldError($(`#${id}`), msg, i === missing.length - 1)); return; } // all of them at once, starting at the first
@@ -681,7 +685,7 @@ async function viewBuild() {
           return;
         }
       }
-      const { app } = await api('/api/apps', { method: 'POST', body: { name: $('#a-name').value, platform: $('#a-platform').value.replace('proto_', ''), prototype: $('#a-platform').value.startsWith('proto_'), category: $('#a-cat').value, link: $('#a-link').value, tagline: $('#a-line').value, goal: $('#a-goal').value, listed: !!$('#a-listed')?.checked } });
+      const { app } = await api('/api/apps', { method: 'POST', body: { name: $('#a-name').value, platform: $('#a-platform').value.replace('proto_', ''), prototype: $('#a-platform').value.startsWith('proto_'), category: $('#a-cat').value, link: $('#a-link').value, tagline: $('#a-line').value, goal: $('#a-goal').value, listed: !!$('#a-listed')?.checked, ...($('#a-same') ? { hide_same: $('#a-same').checked } : {}) } });
       const logo = $('#a-logo').files[0]; let logoError = '';
       if (logo) await sendLogo(logo, app.id).catch((e) => { logoError = ` But the logo didn't save: ${e.message}`; });
       if (free) { toast(`Added.${logoError}`); window.scrollTo(0, 0); route(); return; }
@@ -697,6 +701,7 @@ async function viewBuild() {
 const testExtras = (a) => (!(a.steps || []).length && !a.price ? '' : `${a.steps.map((t, k) => `<div class="field"><label for="e-step${k}">Step ${k + 4}, added by you</label><textarea id="e-step${k}" data-e-step rows="2" maxlength="400" aria-describedby="e-step${k}-h">${esc(t)}</textarea><p class="hint" id="e-step${k}-h">Clear the box to remove this step.</p></div>`).join('')}
     <div class="field"><label for="e-price">Your price (optional)</label><input id="e-price" class="short" maxlength="40" autocomplete="off" value="${esc(a.price || '')}"></div>`);
 async function viewEditApp(_m, params) {
+  await info;
   const [{ apps }, { requests }] = await Promise.all([api('/api/apps'), api('/api/requests')]);
   const a = apps.find((x) => x.id === params.get('app')); const free = isFree();
   if (!a || a.status === 'rejected') { location.hash = '#/build'; return; }
@@ -711,7 +716,7 @@ async function viewEditApp(_m, params) {
     <div class="grid two">
       <div class="field"><label for="e-name">App name</label><input id="e-name" maxlength="80" value="${esc(a.name)}"></div>
       <div class="field"><label for="e-kind">What is it?</label><input id="e-kind" value="${esc(a.platform_label)}" disabled aria-describedby="e-kind-h"><p class="hint" id="e-kind-h">This can't change. If it's now on another device, add it as a new app.</p></div>
-      <div class="field"><label for="e-cat">Category</label><select id="e-cat">${[...new Set([...CATEGORIES, a.category])].map((c) => `<option ${c === a.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><p class="hint">Your apps are never tested by people who build in the same category.</p></div>
+      <div class="field"><label for="e-cat">Category</label><select id="e-cat">${[...new Set([...CATEGORIES, a.category])].map((c) => `<option ${c === a.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>${openCats ? state.me.is_owner ? '' : sameField('e', a.hide_same) : '<p class="hint">Your apps are never tested by people who build in the same category.</p>'}</div>
       <div class="field"><label for="e-link">Link</label><input id="e-link" type="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="500" value="${esc(a.link)}" aria-describedby="e-link-h"><p class="hint" id="e-link-h">${LINK_HINTS[a.platform] || ''}</p><div aria-live="polite" id="e-recheck"></div></div>
     </div>
     ${lookFields('e', a)}
@@ -732,7 +737,7 @@ async function viewEditApp(_m, params) {
     const changed = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== a[k]));
     go.disabled = true;
     try {
-      const { app } = await api(`/api/apps/${a.id}`, { method: 'PUT', body: { ...changed, tagline: $('#e-line').value, ...($('#e-listed') ? { listed: $('#e-listed').checked } : {}), ...($('#e-goal') ? { goal: $('#e-goal').value } : {}), ...($('#e-price') ? { price: $('#e-price').value, steps: $$('[data-e-step]').map((t) => t.value) } : {}) } });
+      const { app } = await api(`/api/apps/${a.id}`, { method: 'PUT', body: { ...changed, tagline: $('#e-line').value, ...($('#e-listed') ? { listed: $('#e-listed').checked } : {}), ...($('#e-same') ? { hide_same: $('#e-same').checked } : {}), ...($('#e-goal') ? { goal: $('#e-goal').value } : {}), ...($('#e-price') ? { price: $('#e-price').value, steps: $$('[data-e-step]').map((t) => t.value) } : {}) } });
       const file = $('#e-logo').files[0]; if (file) await sendLogo(file, a.id);
       toast(app.status === 'pending' && a.status === 'approved' ? 'Saved. We\'re checking your new link before testers see it.' : 'Saved.'); location.hash = '#/build';
     } catch (e) { if (e.code === 'bad_app') fieldError(link, e.message); else formError($('#edit-form'), e.message); go.disabled = false; }

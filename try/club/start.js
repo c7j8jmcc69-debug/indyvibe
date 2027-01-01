@@ -47,7 +47,7 @@ const tooManySteps = (n) => (n < 2 ? '' : `<p class="note"><strong>That's a lot 
 function startPayload(s) {
   const goal = startGoal(s); const login = (s.login || '').trim();
   return { name: s.app.name, platform: s.app.platform, prototype: isProtoLink(s.app.link), category: startCategory(s), link: s.app.link, tagline: (s.line || '').trim(),
-    goal: login ? `${goal}${/[.!?]$/.test(goal) ? '' : '.'} If you need to sign in, use ${login}` : goal, steps: startSteps(s), price: (s.price || '').trim(), listed: s.listed !== false };
+    goal: login ? `${goal}${/[.!?]$/.test(goal) ? '' : '.'} If you need to sign in, use ${login}` : goal, steps: startSteps(s), price: (s.price || '').trim(), listed: s.listed !== false, ...(openCats ? { hide_same: !!s.same } : {}) };
 }
 
 async function viewStart(m, params) {
@@ -184,7 +184,7 @@ function startTest(ctx, editing = false, focus = '') {
     <form id="s-use" novalidate><section class="card">
       <div class="field"><label for="s-price">Your price (optional)</label><input id="s-price" class="short" maxlength="40" autocomplete="off" placeholder="£4.99 a month" value="${esc(s.price || '')}" aria-describedby="s-price-h"><p class="hint" id="s-price-h">Testers say what they'd expect to pay first, then whether they'd pay this. No price yet? Leave it empty.</p></div>
       <div class="field"><label for="s-cat">Category</label><select id="s-cat" aria-describedby="s-cat-h">${cat ? '' : '<option value="" selected disabled>Choose a category</option>'}${CATEGORIES.map((c) => `<option ${c === cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-        <p class="hint" id="s-cat-h">${s.cat ? '' : cat ? 'We picked this for you. ' : 'We couldn\'t tell from your line, so please choose one. '}People who build in the same category never test your app.</p></div>
+        <p class="hint" id="s-cat-h">${s.cat ? '' : cat ? 'We picked this for you. ' : 'We couldn\'t tell from your line, so please choose one. '}${openCats ? '' : 'People who build in the same category never test your app.'}</p>${openCats ? sameField('s', !!s.same) : ''}</div>
       ${listedField('s', s.listed !== false)}
       <details ${s.login ? 'open' : ''}><summary><strong>Does it need a login?</strong></summary><div class="field"><label for="s-login">A test login, never a real one</label><input id="s-login" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="test@example.com / a made-up password" value="${esc(s.login || '')}"><p class="hint">Testers see it with the main job.</p></div></details></section>
       <div id="s-warn" aria-live="polite"></div>
@@ -200,7 +200,8 @@ function startTest(ctx, editing = false, focus = '') {
   $$('[data-rm]').forEach((b) => b.onclick = () => { s.steps.splice(Number(b.dataset.rm), 1); again(editing, '#s-more'); });
   if ($('#s-more')) $('#s-more').onclick = () => { s.steps.push(''); again(editing, `#s-step${s.steps.length - 1}`); };
   $('#s-price').oninput = () => { s.price = $('#s-price').value; save(); const q = freeScript(name, goal, [], s.price).value_question; $('#s-pay').textContent = q; $('#s-pay').hidden = !q; };
-  $('#s-cat').onchange = () => { s.cat = $('#s-cat').value; save(); $('#s-cat-h').textContent = 'People who build in the same category never test your app.'; };
+  $('#s-cat').onchange = () => { s.cat = $('#s-cat').value; save(); $('#s-cat-h').textContent = openCats ? '' : 'People who build in the same category never test your app.'; };
+  if ($('#s-same')) $('#s-same').onchange = () => { s.same = $('#s-same').checked; save(); };
   $('#s-listed').onchange = () => { s.listed = $('#s-listed').checked; save(); };
   $('#s-login').oninput = () => { s.login = $('#s-login').value; save(); };
   // Screen by screen, as testers get it: with the added steps, the price and any test login as they stand now.
@@ -224,7 +225,7 @@ function startTest(ctx, editing = false, focus = '') {
     };
   }
   $('#s-use').onsubmit = async (ev) => {
-    ev.preventDefault(); if (!startCategory(s)) { fieldError($('#s-cat'), 'Choose a category: it decides who tests your app.'); return; }
+    ev.preventDefault(); if (!startCategory(s)) { fieldError($('#s-cat'), openCats ? 'Choose a category.' : 'Choose a category: it decides who tests your app.'); return; }
     s.steps = startSteps(s); save(); if (!inside) { go('join'); return; }
     const b = $('#s-use [type=submit]'); b.disabled = true; await startFinish(s).catch((e) => formError($('#s-use'), e.message)); b.disabled = false;
   };
