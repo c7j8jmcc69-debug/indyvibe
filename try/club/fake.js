@@ -117,7 +117,11 @@
   var routes = [
     ['POST', /^\/api\/start\/draft$/, draft],
     ['POST', /^\/api\/start\/check-task$/, checkTask],
-    ['GET', /^\/api\/info$/, function () { return { beta: false, club_opens: '2027-04-30T00:00:00.000Z', signups: true, start: true }; }],
+    ['GET', /^\/api\/info$/, function () { return { beta: false, club_opens: '2027-04-30T00:00:00.000Z', signups: true, start: true, paid_tests: true }; }],
+    // "Hear from people outside the club": the same checks as the club, kept in this page only.
+    ['GET', /^\/api\/paid-tests$/, function () { return { min_price: 15, interest: db.paidTests || null }; }],
+    ['PUT', /^\/api\/paid-tests$/, function (m, b) { if (!(b.testers >= 1)) fail(400, 'Choose how many testers.'); if (!(b.price >= 15)) fail(400, 'The least is \u00a315 a test.'); db.paidTests = { testers: b.testers, price: b.price }; return { min_price: 15, interest: db.paidTests }; }],
+    ['DELETE', /^\/api\/paid-tests$/, function () { db.paidTests = null; return { min_price: 15, interest: null }; }],
     ['POST', /^\/api\/auth\/start$/, function (m, b) {
       if (!/^\S+@\S+\.\S+$/.test(String(b.email || '').trim())) fail(400, 'That email address doesn\'t look right.');
       if (b.signup) { if (!String(b.signup.first_name || '').trim()) fail(400, 'Add your first name.'); if (!b.signup.agree) fail(400, 'Tick the box to accept the terms.'); if (!b.signup.app && !b.signup.devices.length) fail(400, 'Tick at least one thing you can test on.');

@@ -6,7 +6,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const main = $('#main');
-const state = { me: null, balance: 0 };
+const state = { me: null, balance: 0, tester: null }; // tester: signed in on the paid testers' side (tester.js)
 const fmtTime = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const fmtDate = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 // The deadline that applies now. A test that isn't started within 48 hours goes back on the list (src/cron.js), and for a phone
@@ -152,12 +152,12 @@ async function refreshMe() {
   const d = await api('/api/me');
   state.me = d.member; state.balance = d.balance;
   $('#top').hidden = false; $('#who-name').textContent = d.member.first_name; $('#bal').textContent = d.member.is_owner ? '∞' : d.balance;
-  $('#nav-owner').hidden = !d.member.is_owner;
+  $('#nav-owner').hidden = !d.member.is_owner; $('#nav-tester').hidden = !d.tester; document.body.classList.remove('tester-only');
 }
 
 // ---------- router ----------
 const routes = [
-  [/^#\/signin$/, viewSignIn, false], [/^#\/join$/, viewJoin, false], [/^#\/start(?:\/(add|what|test|join))?$/, viewStart, false], [/^#\/ready$/, viewReady], [/^#\/testers$/, viewTesters, false], [/^#\/stop$/, viewStop, false], [/^#\/panel$/, viewPanel], [/^#\/more$/, viewMore], [/^#\/build$/, viewBuild], [/^#\/new$/, viewNewTest], [/^#\/edit$/, viewEditApp], [/^#\/request\/([\w-]+)$/, viewResults],
+  [/^#\/signin$/, viewSignIn, false], [/^#\/join$/, viewJoin, false], [/^#\/start(?:\/(add|what|test|join))?$/, viewStart, false], [/^#\/ready$/, viewReady], [/^#\/testers$/, viewTesters, false], [/^#\/tester$/, viewTester, false], [/^#\/outside$/, viewOutside], [/^#\/stop$/, viewStop, false], [/^#\/panel$/, viewPanel], [/^#\/more$/, viewMore], [/^#\/build$/, viewBuild], [/^#\/new$/, viewNewTest], [/^#\/edit$/, viewEditApp], [/^#\/request\/([\w-]+)$/, viewResults],
   [/^#\/test$/, viewQueue], [/^#\/do\/([\w-]+)$/, viewDoTest], [/^#\/credits$/, viewCredits], [/^#\/owner$/, viewOwner],
   [/^#\/account$/, viewAccount], [/^#\/account\/you$/, viewAccountYou], [/^#\/account\/about$/, viewAccountAbout], [/^#\/account\/help$/, viewAccountHelp], [/^#\/account\/delete$/, viewAccountDelete], [/^#\/practice$/, viewPractice], [/^#\/free$/, viewFreeList], [/^#\/free\/([\w-]+)$/, viewFree],
 ];
@@ -199,13 +199,13 @@ async function route() {
   const hash = location.hash.split('?')[0] || '#/build';
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   if (!state.me && !routes.some(([re, , auth = true]) => !auth && re.test(hash))) {
-    try { await refreshMe(); } catch { location.hash = '#/signin'; return; }
+    try { await refreshMe(); } catch { location.hash = await findTester() ? '#/tester' : '#/signin'; return; }
   }
   for (const [re, view, auth = true] of routes) {
     const m = re.exec(hash);
     if (!m) continue;
     $$('[data-nav]').forEach((a) => a.toggleAttribute('aria-current', false));
-    const nav = hash.split('/')[1]; const navEl = $(`[data-nav="${{ new: 'build', edit: 'build', request: 'build', more: 'build', start: 'build', ready: 'build', do: 'test', free: 'owner', practice: 'owner', panel: 'owner' }[nav] || nav}"]`);
+    const nav = hash.split('/')[1]; const navEl = $(`[data-nav="${{ new: 'build', edit: 'build', request: 'build', more: 'build', start: 'build', ready: 'build', do: 'test', free: 'owner', practice: 'owner', panel: 'owner', outside: 'build' }[nav] || nav}"]`);
     if (navEl) navEl.setAttribute('aria-current', 'page');
     main.innerHTML = '<p class="muted">Loading…</p>';
     try { await view(m, params); autoGrow(main); if ($('#pv-start')) $('#pv-start').onclick = () => preview.set(DEVICE_SETS[0][0], '#/test'); } catch (e) {
@@ -223,7 +223,7 @@ window.addEventListener('hashchange', () => {
   if (!mayLeave()) { history.pushState(null, '', leaving.hash); return; } // they stay, and nothing on the page has changed
   route();
 });
-$('#signout').addEventListener('click', async () => { if (!mayLeave()) return; leaving = null; if (preview.get()) { preview.set(null, '#/owner'); return; } await api('/api/auth/logout', { method: 'POST' }); state.me = null; $('#top').hidden = true; location.hash = '#/signin'; });
+$('#signout').addEventListener('click', async () => { if (!mayLeave()) return; leaving = null; if (preview.get()) { preview.set(null, '#/owner'); return; } await api('/api/auth/logout', { method: 'POST' }); state.me = state.tester = null; document.body.classList.remove('tester-only'); $('#top').hidden = true; location.hash = '#/signin'; });
 
 // "Send a new code", on the pages that wait for one (owner, 29 Dec 2026: iCloud refused a code, and the page gave no way on).
 // Shown after 30 seconds, and again 30 seconds after each new code. send() asks for the code; only the newest one works.
@@ -297,6 +297,7 @@ async function viewSignIn() {
       ${location.search.includes('signin=expired') ? '<p class="note small">That sign-in link has expired or was already used. Ask for a new code below.</p>' : ''}
       <div class="card small" id="shortcuts" ${LOCAL ? '' : 'hidden'}><strong>Local sample members.</strong> Sign in as:
         <div class="row" style="margin-top:8px">
+          <button class="secondary" data-as="priya@tester.test" id="as-priya" hidden>Priya (paid tester)</button>
           <button class="secondary" data-as="bea@indyvibe.test">Bea (builds a web app)</button>
           <button class="secondary" data-as="ade@indyvibe.test">Ade (tester)</button>
           <button class="secondary" data-as="sam@indyvibe.test">Sam (builds an iPhone app)</button>
@@ -310,6 +311,9 @@ async function viewSignIn() {
     <div style="text-align:center"><img class="mascot" id="si-pic" src="indy-standing.webp" width="405" height="480" alt="Indy, the club's dog mascot" style="width:220px"></div>
   </div>`;
   info.then((i) => { if (i.signups && $('#to-join')) { $('#to-join').hidden = false; if (i.start) $('#to-join a').href = '#/start'; } });
+  // The same sign-in for both sides: a paid tester goes to their own page.
+  const enter = async (v, to = '#/build') => { if (v.tester) { location.hash = '#/tester'; return; } await refreshMe(); location.hash = to; };
+  info.then((i) => { if (i.samples) $('#as-priya')?.removeAttribute('hidden'); });
   let email = '';
   const start = async (e, again) => {
     const d = await api('/api/auth/start', { method: 'POST', body: { email: e } }); email = e;
@@ -322,12 +326,12 @@ async function viewSignIn() {
   $('#f-email').onsubmit = async (ev) => { ev.preventDefault(); try { await start($('#email').value.trim()); } catch (e) { fieldError($('#email'), e.message); } };
   $('#f-code').onsubmit = async (ev) => {
     ev.preventDefault();
-    try { await api('/api/auth/verify', { method: 'POST', body: { email, code: $('#code').value, kind: 'web' } }); await refreshMe(); location.hash = '#/build'; }
+    try { await api('/api/auth/verify', { method: 'POST', body: { email, code: $('#code').value, kind: 'web' } }).then(enter); }
     catch (e) { fieldError($('#code'), e.message); }
   };
   $('#back').onclick = () => { $('#f-email').hidden = false; $('#f-code').hidden = true; };
   $$('[data-as]').forEach((b) => b.onclick = async () => {
-    try { const d = await start(b.dataset.as); await api('/api/auth/verify', { method: 'POST', body: { email: b.dataset.as, code: d.dev_code, kind: 'web' } }); await refreshMe(); location.hash = b.dataset.as.startsWith('ade') ? '#/test' : '#/build'; }
+    try { const d = await start(b.dataset.as); await api('/api/auth/verify', { method: 'POST', body: { email: b.dataset.as, code: d.dev_code, kind: 'web' } }).then((v) => enter(v, b.dataset.as.startsWith('ade') ? '#/test' : '#/build')); }
     catch (e) { toast(e.message); }
   });
   $('#reset').onclick = async () => { try { await api('/api/dev/reset', { method: 'POST' }); } catch (e) { toast(e.message); } };
@@ -433,7 +437,7 @@ async function viewTesters(_, params) {
   <form id="tc" class="card stack" hidden novalidate><img class="mascot" src="indy-envelope.webp" width="400" height="341" alt=""><p>We've sent a 6-digit code to <strong id="t-to"></strong>. It works for 15 minutes.</p>
     <div class="field"><label for="t-code">Code</label><input id="t-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"><p class="hint" id="t-dev"></p></div>
     <div class="row"><button type="submit">Join the list</button><button type="button" class="link" id="t-back">Change my details</button></div></form>
-  <p style="margin-top:16px">Built an app yourself? <a href="#/join">Get it tested, free</a>.</p>`);
+  <p style="margin-top:16px">${i.samples ? 'Already on the list? <a href="#/signin">Sign in</a>. ' : ''}Built an app yourself? <a href="#/join">Get it tested, free</a>.</p>`);
   let email = ''; const pass = botCheck($('#t'), 'waiting-list', i.bot_key);
   const ints = $$('[data-ti]');
   ints.forEach((c) => c.onchange = () => { if (ints.filter((x) => x.checked).length > 5) { c.checked = false; toast('Pick up to 5 interests.'); } });
@@ -453,6 +457,7 @@ async function viewTesters(_, params) {
     ev.preventDefault();
     busy(ev.target, async () => {
       await api('/api/panel/confirm', { method: 'POST', body: { email, code: $('#t-code').value } });
+      if (i.samples) { location.hash = '#/tester'; return; }
       wrap(`<div class="card stack" style="text-align:center"><img class="mascot" src="jlo-star.webp" width="316" height="400" alt="" style="margin:auto"><h1>You're on the list</h1>
         <p>Paid tests start when Indy Vibe launches. We're working hard to do that as soon as we can, and by 30 April 2027 at the latest. When we're ready we'll email you a short sample test. Being on the list doesn't guarantee you work.</p>
         <p class="small muted">We've emailed you a link to come off the list at any time.</p></div>`);
@@ -478,13 +483,15 @@ function viewStop(_, params) {
 // Owner: who's on the paid testers' waiting list.
 async function viewPanel() {
   const d = await api('/api/admin/panel'); const n = d.testers.length;
+  if (d.samples) { ownerPanel(d); return; } // samples are on: invite, watch and decide (tester.js)
   const names = { iphone: 'iPhone', android: 'Android', laptop: 'Laptop' };
   const has = (k) => d.testers.filter((t) => t.devices.includes(k)).length;
   main.innerHTML = `<p><a href="#/owner">← Owner's queue</a></p><h1>Paid testers' waiting list</h1>
   <p class="muted">${n} ${n === 1 ? 'person' : 'people'}${n ? `: ${Object.keys(names).map((k) => `${names[k]} ${has(k)}`).join(' · ')}` : ''}. ${d.open ? 'The list is open.' : 'The list is closed: nobody can join yet.'}</p>
   ${n ? `<ul class="records">${d.testers.map((t) => `<li class="stack record"><div><strong>${esc(t.first_name)}</strong> · <a href="mailto:${esc(t.email)}">${esc(t.email)}</a> · joined ${fmtDate(t.joined_at)}</div>
     <p class="small">${[t.devices.map((x) => names[x]).join(', '), t.age_band, t.region, t.work, t.new_apps && `new apps ${t.new_apps}`, t.interests.join(', ')].filter(Boolean).map(esc).join(' · ')}</p>
-    <div class="row"><button class="link" data-panel-rm="${t.id}">Remove</button></div></li>`).join('')}</ul>` : '<p class="empty">Nobody yet.</p>'}`;
+    <div class="row"><button class="link" data-panel-rm="${t.id}">Remove</button></div></li>`).join('')}</ul>` : '<p class="empty">Nobody yet.</p>'}
+  ${demandList(d)}`;
   $$('[data-panel-rm]').forEach((b) => b.onclick = async () => {
     if (!confirm('Remove this person and delete their details? They aren\'t told.')) return;
     try { await api(`/api/admin/panel/${b.dataset.panelRm}`, { method: 'DELETE' }); toast('Removed.'); route(); } catch (e) { toast(e.message); }
@@ -493,7 +500,7 @@ async function viewPanel() {
 
 // How to get from one test to five.
 async function viewMore(_m, params) {
-  await refreshMe();
+  await refreshMe(); const paid = (await info).paid_tests;
   const { apps } = await api('/api/apps'); const app = apps.find((a) => a.id === params.get('app')) || apps.find((a) => a.status === 'approved') || apps[0];
   const n = app?.tests_done || 0; const coming = ['waiting', 'locked'].includes(app?.first_test?.status); const left = Math.max(0, (app ? stillNeeds(app) : FIVE) - (coming ? 1 : 0));
   main.innerHTML = `<p><a href="#/build">← Your apps and tests</a></p><h1>Get to five tests</h1>
@@ -507,7 +514,8 @@ async function viewMore(_m, params) {
   ${isFree() ? `<section class="card stack"><h2>Become a full member</h2>
     <p>Founding members pay £19.99 for a year that starts when the club opens. We're working hard to open as soon as we can, and by 30 April 2027 at the latest. You can swap tests from the day you pay. If we don't open by then, you get all of it back.</p>
     <p>Pay with <strong>the same email you use here</strong> and this account becomes a full member within about 5 minutes. Your credits stay with you. It's open to people living in the UK, the US, Canada (except Quebec and Saskatchewan), Australia and New Zealand.</p>
-    <a class="btn secondary" href="../index.html#price">See full membership</a></section>` : ''}`;
+    <a class="btn secondary" href="../index.html#price">See full membership</a></section>` : ''}
+  ${paid ? outsideCard() : ''}`;
 }
 
 // ---------- build: apps and tests ----------
@@ -526,7 +534,7 @@ async function viewBuild() {
   const [{ apps, first_used: used }, { requests }] = await Promise.all([api('/api/apps'), api('/api/requests')]);
   const toWatch = requests.reduce((t, r) => t + r.to_watch, 0);
   const free = isFree(); const live = apps.find((a) => a.status !== 'rejected');
-  const easy = free && !live && !used && !!(await info).start; // the new onboarding writes their test for them
+  const easy = free && !live && !used && !!(await info).start; const paid = (await info).paid_tests; // the new onboarding writes their test for them
   const firstTest = (a) => { const f = a.first_test; if (!f) return '';
     const box = (h, html) => `<section class="card stack"><h2>${h}</h2>${html}</section>`;
     if (f.status === 'ready') return a.tests_done > 1 ? '' : box(`Your first test of ${esc(a.name)} is ready`, `<p>Watch where ${esc(f.tester || 'Christian')} got stuck, and what worked.</p><a class="btn" href="${esc(f.path)}">Watch it</a>`);
@@ -599,7 +607,8 @@ async function viewBuild() {
     <h2 id="list-h" hidden>Apps you've added</h2>
     ${apps.length ? `<ul class="records">${shown.map(appRow).join('')}</ul>` : free ? '' : '<div class="card"><p class="empty">No apps yet. Add one, then ask for a test.</p></div>'}
     ${removed.length ? `<div class="card removed"><details class="look"><summary class="small">Tests of apps you've removed (${removed.length})</summary>${removed.map((r) => testRow(r, { status: 'paused' }, r.app.name)).join('')}</details></div>` : ''}
-  </section>` : ''}`;
+  </section>` : ''}
+  ${paid && apps.length ? outsideCard() : ''}`;
   const example = () => { const c = $('#a-cat').value; $('#a-eg-for').textContent = GOAL_EXAMPLES[c] ? `For example, in ${c}:` : 'For example:'; $('#a-eg').textContent = `"${GOAL_EXAMPLES[c] || GOAL_EXAMPLE}"`; };
   $('#a-cat').onchange = example; example();
   $('#a-link').onblur = () => { $('#a-link').value = withHttps($('#a-link').value); };
@@ -1747,7 +1756,7 @@ async function viewOwner() {
   // Empty kinds collapse to one line each, so a quiet day is a short page.
   const sec = (key, title, n, body) => n ? `<section class="owner-sec" data-sec="${key}"><h2>${title} (${n})</h2>${body}</section>` : `<p class="small muted" data-sec="" style="margin:6px 0">${title}: nothing waiting.</p>`;
   main.innerHTML = `<h1>Owner's queue</h1>
-  <div class="owner-tools"><button class="secondary" id="pv-start">View as a free tester</button><a class="btn secondary" href="#/free">Free tests</a><a class="btn secondary" href="#/practice">Last practice run</a><a class="btn secondary" href="#/panel">Paid testers</a></div>
+  <div class="owner-tools"><button class="secondary" id="pv-start">View as a free tester</button><a class="btn secondary" href="#/free">Free tests</a><a class="btn secondary" href="#/practice">Last practice run</a><a class="btn secondary" href="#/panel">Paid testers${d.samples ? ` (${d.samples} to watch)` : ''}</a></div>
   ${pr?.run ? `<p class="small">Your latest practice run: <a href="#/practice">${esc(pr.app.name)}, sent ${fmtDate(pr.run.recording.delivered_at)}</a></p>` : ''}
   <p class="muted">${total ? `${total} waiting.` : 'Nothing waiting.'} Target: under 30 minutes a day at 100 members.</p>
   ${filters('show', 'Show', total, tabs)}
