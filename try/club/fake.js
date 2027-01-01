@@ -32,9 +32,11 @@
 
   // The test of their app that arrives: a recording of a made-up bin reminder app (sample-test.mp4, times from make_sample_test.swift).
   var SAMPLE = window.IV_SAMPLE;
+  // Bin Day is the app our own test uses, so onboarding writes the same main job that this recording follows.
+  var SAMPLE_JOB = 'Your recycling goes every 2 weeks. Make sure you won\'t miss it. Stop when you\'re sure you\'ll be reminded.';
   var sampleScript = function (app) { return { intro: 'You keep forgetting which bin goes out, and when.',
-    tasks: [{ goal: LOOK, ask_ease: false }, { goal: 'When did you last forget which bin to put out? Say what you did, what you used and anything you paid for. If it never comes up, say so.', ask_ease: false }, { goal: 'Your recycling goes every 2 weeks. Make sure you won\'t miss it. Stop when you\'re sure you\'ll be reminded.', ask_ease: true }],
-    final_question: SWITCH, value_question: 'At £2.99 a year, would you buy ' + app.name + ' or stick with what you do now? What decides it?' }; };
+    tasks: [{ goal: LOOK, ask_ease: false }, { goal: 'When did you last forget which bin to put out? Say what you did, what you used and anything you paid for. If it never comes up, say so.', ask_ease: false }, { goal: SAMPLE_JOB, ask_ease: true }],
+    final_question: SWITCH, value_question: (app.price && !/^(free|£?0)$/i.test(app.price.trim()) ? 'At ' + app.price.trim() + ', would you buy this' : 'Would you pay for this,') + ' or stick with what you do now? What decides it?' }; };
 
   var current = function () { return db.mine.filter(function (a) { return ['claimed', 'recording'].indexOf(a.status) >= 0; })[0]; };
   var briefing = function (a) { var q = QUEUE[a.request_id];
@@ -112,7 +114,7 @@
   var GUESS = [[/money|bill|budget|spend|sav(e|ing)|invoice|tax/i, 'Finance'], [/run|gym|workout|sleep|health|fit|calm|habit/i, 'Health & Fitness'], [/learn|teach|language|study|quiz/i, 'Education'], [/game|play|puzzle/i, 'Games'], [/task|plan|note|calendar|team|remind/i, 'Productivity']];
   var draft = function (m, b) { var n = String(b.name || '').trim(); var line = String(b.line || '').trim(); if (!line) fail(400, 'Write one line first. It doesn\'t have to be perfect.', 'need_line');
     var hit = GUESS.filter(function (g) { return g[0].test(n + ' ' + line); })[0];
-    return { ideas: ['A friend told you about ' + n + ': "' + line + '" Get it to do that for you, and stop when you\'re sure it worked.', 'You\'ve just heard about ' + n + ' from a friend. Get yourself set up, and stop when you know what to do first.', 'Do the main thing ' + n + ' is for, and stop when you\'re sure it worked.'], category: hit ? hit[1] : null }; };
+    return { ideas: (/\bbins?\b/i.test(n) ? [SAMPLE_JOB] : []).concat(['A friend told you about ' + n + ': "' + line + '" Get it to do that for you, and stop when you\'re sure it worked.', 'You\'ve just heard about ' + n + ' from a friend. Get yourself set up, and stop when you know what to do first.', 'Do the main thing ' + n + ' is for, and stop when you\'re sure it worked.']).slice(0, 3), category: hit ? hit[1] : null }; };
 
   var routes = [
     ['POST', /^\/api\/start\/draft$/, draft],
