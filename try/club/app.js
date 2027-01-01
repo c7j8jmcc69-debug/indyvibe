@@ -512,6 +512,7 @@ async function viewMore(_m, params) {
     <p>You have <strong>${state.balance} credit${state.balance === 1 ? '' : 's'}</strong>.</p>
     <div class="row"><a class="btn" href="#/test">Test an app</a>${isFree() ? '' : app ? `<a class="btn secondary" href="#/new?app=${app.id}">Ask for tests</a>` : ''}</div></section>
   ${isFree() ? `<section class="card stack"><h2>Become a full member</h2>
+    ${app?.fix_list ? `<p><strong>See everything to fix, not just the biggest problem.</strong> Every test of ${esc(app.name)} comes with the whole list, a prompt for each fix to paste into Claude Code or Cursor, and a comparison when you test it again.</p>` : ''}
     <p>Founding members pay £19.99 for a year that starts when the club opens. We're working hard to open as soon as we can, and by 30 April 2027 at the latest. You can swap tests from the day you pay. If we don't open by then, you get all of it back.</p>
     <p>Pay with <strong>the same email you use here</strong> and this account becomes a full member within about 5 minutes. Your credits stay with you. It's open to people living in the UK, the US, Canada (except Quebec and Saskatchewan), Australia and New Zealand.</p>
     <a class="btn secondary" href="../index.html#price">See full membership</a></section>` : ''}
@@ -1035,6 +1036,7 @@ function resultCard(a, tasks, script, r1, folded = false) { // r1: a free first 
     ${a.tell ? `<p class="small" id="pl-${a.id}">${esc(playedLine(a))}</p>` : ''}
     <div class="timeline" id="tl-${a.id}" aria-label="Tasks on the timeline"></div>
     <p class="hint">Each block is a task. Red lines are where they pressed "I'm stuck". Select one to jump there.</p>
+    ${fixListHtml(a)}
     <h3 style="margin-top:16px">Task by task</h3><ul class="ease">
       ${tasks.map((t, i) => { const st = mk.find((x) => x.task === i + 1 && x.kind === 'task_start'); const e = easeOf(mk, i + 1);
         return `<li><p>${i + 1}. ${esc(t.goal)}</p><div class="row small">${e ? `<span class="chip ${e <= 2 ? 'bad' : e >= 4 ? 'ok' : 'info'}">${e <= 2 ? 'Hard: ' : e >= 4 ? 'Easy: ' : ''}${e} of 5</span>` : ''}${st ? `<button class="link" data-jump="${a.id}" data-t="${st.t_ms}">Play from ${fmtTime(st.t_ms)}</button>` : ''}${mk.filter((x) => x.task === i + 1 && x.kind === 'stuck').map((x) => `<button class="link" data-jump="${a.id}" data-t="${Math.max(0, x.t_ms - 10000)}">Stuck at ${fmtTime(x.t_ms)}</button>`).join('')}</div></li>`; }).join('')}
@@ -1076,7 +1078,9 @@ function wirePlayer(a, tasks) {
   }).join('') + rec.markers.filter((x) => x.kind === 'stuck').map((x) => `<button class="flag" style="left:${(x.t_ms / total) * 100}%" data-t="${Math.max(0, x.t_ms - 10000)}" aria-label="Stuck on task ${x.task} at ${fmtTime(x.t_ms)}"></button>`).join('') + '<span class="head"></span>';
   const jump = (t) => { v.currentTime = t / 1000; v.play().catch(() => {}); };
   $$('[data-t]', tl).forEach((b) => b.onclick = () => jump(Number(b.dataset.t)));
-  $$(`[data-jump="${a.id}"]`).forEach((b) => b.onclick = () => { jump(Number(b.dataset.t)); v.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  const show = (t) => { jump(t); v.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  $$(`[data-jump="${a.id}"]`).forEach((b) => b.onclick = () => show(Number(b.dataset.t)));
+  wireFixList(a, show);
   v.addEventListener('loadedmetadata', () => { if (rec.start_offset_ms) v.currentTime = rec.start_offset_ms / 1000; }, { once: true });
   if (a.tell) v.addEventListener('play', async () => { // if this fails, the line stays as it was and the next press tries again
     if (rec.played_at) return;
@@ -1363,7 +1367,7 @@ async function viewDoTest(m, params) {
         <li>Stop before paying, and don't name other people.</li></ul>
       <p class="row small quiet"><button class="link" id="giveback">Give this test back</button><button class="link" id="rep">Report this app</button></p></section>
     <section class="card stack"><div class="row" style="flex-wrap:nowrap"><img class="mascot" src="indy-headphones.webp" width="272" height="400" alt="" style="width:48px"><h2 style="margin:0">${isLaptopTest ? 'Before you record' : 'Before you start'}</h2></div>
-      <p class="note small"><strong>Its builder gets your screen recording, your voice and your first name.</strong> Recordings can show personal things on your screen.</p>
+      <p class="note small"><strong>Its builder gets your screen recording, your voice and your first name.</strong> Recordings can show personal things on your screen.${a.app.fix_list ? ' AI turns what you say into a list of what to fix.' : ''}</p>
       <div class="note small"><strong>Stay safe</strong><ul class="tight">
         <li>${native ? 'Only install the app from the link we give you. Never install anything else it asks for.' : 'Never install anything from the website, even if it says you need to.'}</li>
         <li>Say no if it asks for your contacts, photos, location, a VPN or device management, unless a task clearly needs it.</li>
@@ -1510,6 +1514,9 @@ async function viewDoTest(m, params) {
     let stop = () => {}; let ready = !r.original;
     const missingEase = tasks.map((t, i) => ({ t, n: i + 1 })).filter(({ t, n }) => t.ask_ease && !r.markers.some((x) => x.task === n && x.ease));
     const quiet = r.voiceShare !== null && r.voiceShare < 0.3;
+    // The sound goes on its own too, for the builder's fix list. If it fails, the test is sent without it.
+    const sound = () => { if (a.app.fix_list && !r.sound) r.sound = import('/sound.mjs').then((x) => x.sendSound(r.recordingId, r.blob)).catch(() => 0); };
+    if (!r.original) sound();
     main.innerHTML = `${step(2)}<h1>Check and send</h1>
     <div class="grid two" style="align-items:start"><section class="card stack">
       ${r.original ? `<div class="stack" id="up-box"><h2 id="up-title">Uploading your video</h2><p>Answer the questions while it uploads.</p>
@@ -1563,7 +1570,7 @@ async function viewDoTest(m, params) {
           up = new IV.PartUploader(recording_id, part_size, (sent) => { if (gone()) return; bar.style.width = `${(sent / f.size) * 100}%`; say.textContent = `Uploading: ${mb(sent)} of ${mb(f.size)}. Keep this page open.`; });
           for (let off = 0; off < f.size; off += part_size) up.enqueue(f.slice(off, off + part_size));
           await up.finish(); if (gone()) return;
-          r.blob = f; done(); cleanup = null; ready = true;
+          r.blob = f; done(); cleanup = null; ready = true; sound();
           $('#up-box').innerHTML = '<p class="note ok" role="status"><strong>Your video is uploaded.</strong> Finish the questions, then send it.</p>';
           $('#up-watch video').src = URL.createObjectURL(f); $('#up-watch').hidden = false; $('#up-info').textContent = `${fmtTime(r.durationMs)} · ${mb(f.size)}`;
           $('#send').disabled = false; $('#send-state').textContent = 'Your video is uploaded, so you can send it now.'; $('#send-state').setAttribute('aria-live', 'polite');
@@ -1580,13 +1587,15 @@ async function viewDoTest(m, params) {
       $('#send').disabled = true; $('#send-state').textContent = 'Sending…';
       try {
         if (r.uploader) { r.uploader.onProgress = (s) => { $('#send-bar').style.width = `${(s / r.blob.size) * 100}%`; }; await r.uploader.finish(); }
+        const pieces = r.sound ? await Promise.race([r.sound, new Promise((ok) => setTimeout(() => ok(0), 60000))]) : 0;
         const markers = [...r.markers];
         missingEase.forEach(({ n }) => { const v = $(`input[name=ease${n}]:checked`); if (v) { const m = markers.find((x) => x.task === n && x.kind === 'task_done'); if (m) m.ease = Number(v.value); else markers.push({ t_ms: r.durationMs, kind: 'task_done', task: n, ease: Number(v.value) }); } });
         const ua = navigator.userAgentData?.brands?.find((b) => !/Not|Chromium/.test(b.brand))?.brand || (/Firefox/.test(navigator.userAgent) ? 'Firefox' : /Safari/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent) ? 'Safari' : 'Chrome');
         const res = await api(`/api/recordings/${r.recordingId}/complete`, { method: 'POST', body: {
-          duration_ms: r.durationMs, start_offset_ms: 0, voice_share: r.voiceShare, markers,
+          sound_pieces: pieces, duration_ms: r.durationMs, start_offset_ms: 0, voice_share: r.voiceShare, markers,
           answers: { expected_price: exp.value, value: $('#val')?.value || '', final: $('#fin').value },
           device_info: { browser: `${ua}${simulated ? ' (simulated capture)' : ''}`, format: r.mime || r.blob.type } } });
+        if (res.fix_list) stepFixes(r.recordingId);
         window.scrollTo(0, 0);
         leaving = null; save({});
         const practice = res.practice ? '<p class="note"><strong>Practice run: it uploaded, and only you can see it.</strong> A real tester sees the rest of this page.</p><p><a class="btn lime" href="#/practice">See what the builder gets</a></p>' : '';
@@ -1736,7 +1745,7 @@ const KIND_LABEL = {
   new_app: 'New apps', first_request: 'First test requests', script_flag: 'Flagged scripts', recording_sample: 'New testers\' recordings',
   failed_checks: 'Failed automatic checks', recording_spot_check: 'Spot checks (already delivered)', report: 'Reports', rating_appeal: 'Rating appeals',
   removal_review: 'Removal reviews', stuck_request: 'Stuck requests (no taker in 48 hours)', refund: 'Refunds',
-  paid_while_barred: 'Paid while suspended or removed', storage_high: 'Recording storage nearly full',
+  paid_while_barred: 'Paid while suspended or removed', fix_list_failed: 'Fix lists that failed', storage_high: 'Recording storage nearly full',
 };
 // Where a new app is: with the owner, with its builder, or still in the automatic check.
 const APP_STAGES = { you: ['warn', 'Needs you'], builder: ['info', 'Waiting for its builder'], checking: ['info', 'Not checked yet'] };

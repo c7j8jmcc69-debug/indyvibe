@@ -38,6 +38,15 @@
     tasks: [{ goal: LOOK, ask_ease: false }, { goal: 'When did you last forget which bin to put out? Say what you did, what you used and anything you paid for. If it never comes up, say so.', ask_ease: false }, { goal: SAMPLE_JOB, ask_ease: true }],
     final_question: SWITCH, value_question: (app.price && !/^(free|£?0)$/i.test(app.price.trim()) ? 'At ' + app.price.trim() + ', would you buy this' : 'Would you pay for this,') + ' or stick with what you do now? What decides it?' }; };
 
+  // The fix list under that recording, as the club's src/fix-list.js sends it: free members get the top problem without its prompt.
+  var fixList = function () {
+    var p = { title: 'They couldn\'t find "every 2 weeks"', effect: 'slowed', what: 'Sam typed "Recycling", then looked for how often it goes out. They only saw weekly and monthly, and pressed "I\'m stuck". They found it under More options, and said they nearly gave up.',
+      quotes: [{ t_ms: 33314, text: 'Where\'s every two weeks? I\'d expect a number I can change.' }], fix: 'Show "Every 2 weeks" beside weekly and monthly, because that\'s how often many bins are collected.', check_video: '' };
+    if (!db.me || db.me.plan === 'free') return { status: 'ready', full: false, problems: [p], more: 0 };
+    p.prompt = 'A first-time user was adding a bin that goes out every 2 weeks. They only saw weekly and monthly, got stuck, and found the right choice under More options.\n\nFirst, find the screen where someone adds a bin, and how the choices for how often are shown. Tell me what you find before you change anything.\n\nThen suggest the smallest change that does all of this:\n- "Every 2 weeks" shows without opening More options\n- Weekly and monthly still work\n\nDone when: someone new can add a bin for every 2 weeks without help.';
+    return { status: 'ready', full: true, summary: 'Sam set up the reminder, but nearly gave up looking for "every 2 weeks". Fix that first.', problems: [p], worked: ['They knew what the app is for from the first screen.'], others: 'They use their phone\'s reminders. They\'d switch if the app knew when collections change at Christmas.', cant_tell: ['Whether other people would look under More options sooner. This is one person.'], before: null };
+  };
+
   var current = function () { return db.mine.filter(function (a) { return ['claimed', 'recording'].indexOf(a.status) >= 0; })[0]; };
   var briefing = function (a) { var q = QUEUE[a.request_id];
     return { id: a.id, request_id: a.request_id, status: a.status, claimed_at: a.claimed_at, start_by: a.start_by || a.submit_by, submit_by: a.submit_by, minutes: 10, script: SCRIPT, on_hold: false, app: Object.assign({ link: LINK }, q.app) }; };
@@ -51,7 +60,7 @@
   };
   // Their app has had its free test and nothing else is open, so members can say they'd test it next.
   var notOpen = function (a) { var rs = db.requests.filter(function (r) { return r.app_id === a.id; }); return !a.resting && a.status === 'approved' && rs.length > 0 && !rs.some(function (r) { return r.status === 'open'; }); };
-  var appOut = function (a) { return Object.assign({ not_open: notOpen(a), listed: false, interest: a.listed && notOpen(a) ? 2 : 0, icon: null, tagline: null, goal: null, steps: [], price: '', resting: false, tests_done: db.requests.filter(function (r) { return r.app_id === a.id; }).reduce(function (t, r) { return t + r.assignments.length; }, 0), tests_coming: db.requests.filter(function (r) { return r.app_id === a.id && r.status === 'open' && !r.first_test; }).reduce(function (t, r) { return t + Math.max(0, r.slots - r.assignments.length); }, 0), first_test: firstTest(a) }, a); };
+  var appOut = function (a) { return Object.assign({ not_open: notOpen(a), listed: false, interest: a.listed && notOpen(a) ? 2 : 0, icon: null, tagline: null, goal: null, steps: [], price: '', resting: false, tests_done: db.requests.filter(function (r) { return r.app_id === a.id; }).reduce(function (t, r) { return t + r.assignments.length; }, 0), tests_coming: db.requests.filter(function (r) { return r.app_id === a.id && r.status === 'open' && !r.first_test; }).reduce(function (t, r) { return t + Math.max(0, r.slots - r.assignments.length); }, 0), first_test: firstTest(a), fix_list: true }, a); };
   // A test is named after the builder's own main task, as in the club's src/club.js.
   var objective = function (s) { var own = s.tasks.filter(function (x) { return !/^\s*(before you tap or click anything|when did you last)\b/i.test(x.goal); });
     return (own.filter(function (x) { return x.ask_ease; })[0] || own[0] || s.tasks[0] || {}).goal || ''; };
@@ -156,7 +165,7 @@
       var a = findApp(b.app_id); var r = { id: id('r'), app_id: a.id, script: b.script, best_if: b.best_if, minutes: b.minutes, slots: b.slots, status: 'open', created_at: iso(), assignments: [] };
       db.requests.unshift(r); db.ledger.unshift({ created_at: iso(), delta: -b.slots, label: 'Test of ' + a.name + ' requested' }); return { request: { id: r.id } }; }],
     ['GET', /^\/api\/requests\/([\w-]+)$/, function (m) { var r = db.requests.filter(function (x) { return x.id === m[1]; })[0] || fail(404, 'Test not found.');
-      return { request: reqOut(r), app: appOut(db.apps.filter(function (a) { return a.id === r.app_id; })[0] || { id: r.app_id, name: 'Removed app', platform_label: '', status: 'approved' }), assignments: r.assignments }; }],
+      return { request: reqOut(r), app: appOut(db.apps.filter(function (a) { return a.id === r.app_id; })[0] || { id: r.app_id, name: 'Removed app', platform_label: '', status: 'approved' }), assignments: r.assignments.map(function (a) { return Object.assign({ fix_list: a.recording ? fixList() : null }, a); }) }; }],
     ['POST', /^\/api\/requests\/([\w-]+)\/cancel$/, function (m) { var r = db.requests.filter(function (x) { return x.id === m[1]; })[0]; r.status = 'cancelled'; db.ledger.unshift({ created_at: iso(), delta: r.slots, label: 'Unused credits returned' }); return { released: r.slots }; }],
     // Made-up apps with no test open, and "I'd test this".
     ['GET', /^\/api\/club-apps$/, function () { return { apps: Object.keys(MORE).filter(function (k) { return !db.apps.some(function (a) { return a.category === MORE[k].category; }); }).map(moreOut) }; }], // never their own category, as in the club

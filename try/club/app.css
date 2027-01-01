@@ -192,6 +192,12 @@ input:disabled, textarea:disabled, select:disabled { background: var(--line); co
 .pick .row { gap: 8px; margin-top: 12px; }
 .ease, .ease ul { list-style: none; padding: 0; margin: 0; } .ease > li { padding: 14px 0; border-top: 1px solid var(--line); } .ease > li:first-child { border-top: 0; } .ease > li:last-child { padding-bottom: 0; } .ease p { margin: 0 0 8px; } .ease ul { gap: 8px; } .ease .chip { white-space: normal; }
 
+/* Fix list (fix-list.js). */
+.fixes { margin: 24px 0 32px; display: grid; gap: 12px; } .fixes > *, .fix-items > li > * { margin: 0; min-width: 0; } .fixes h4 { font: 600 1.0625rem/1.35 var(--font); letter-spacing: 0; margin: 0; } .fixes > h4 { margin-top: 12px; }
+.fix-items, .said { list-style: none; padding: 0; margin: 0; } .fix-items > li { display: grid; gap: 12px; padding: 24px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } .fix-items .row h4 { flex: 1 1 240px; }
+.said > li { display: grid; grid-template-columns: 56px 1fr; gap: 8px; align-items: center; } .said .link { min-height: 44px; padding: 0; justify-self: start; } .said q { font-style: italic; }
+.fixes summary { padding: 10px 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .fixes summary::marker { content: none; } .fixes summary::-webkit-details-marker { display: none; } .prompt { white-space: pre-wrap; background: var(--sunken); border-radius: var(--r-in); padding: 16px; font-size: .875rem; }
+
 /* New onboarding (start.js). */
 .start button.link, .start a.link { min-height: 44px; padding: 4px; } .start a.btn.link { padding: 4px 12px; }
 .start { max-width: 680px; margin: 0 auto; display: grid; gap: 24px; } .start, .start form, .start-sec { grid-template-columns: minmax(0, 1fr); } .start > *, .start form, .start-sec { min-width: 0; margin: 0; } .start h1 { margin: 0 0 .3em; } .start form, .start-sec { display: grid; gap: 20px; } .start h1 + p { margin: 0; }
