@@ -47,7 +47,7 @@ const tooManySteps = (n) => (n < 2 ? '' : `<p class="note"><strong>That's a lot 
 function startPayload(s) {
   const goal = startGoal(s); const login = (s.login || '').trim();
   return { name: s.app.name, platform: s.app.platform, prototype: isProtoLink(s.app.link), category: startCategory(s), link: s.app.link, tagline: (s.line || '').trim(),
-    goal: login ? `${goal}${/[.!?]$/.test(goal) ? '' : '.'} If you need to sign in, use ${login}` : goal, steps: startSteps(s), price: (s.price || '').trim(), listed: s.listed !== false, ...(openCats ? { hide_same: !!s.same } : {}) };
+    goal: login ? `${goal}${/[.!?]$/.test(goal) ? '' : '.'} If you need to sign in, use ${login}` : goal, steps: startSteps(s), price: (s.price || '').trim(), listed: s.listed !== false, ...(openCats ? { hide_same: !!s.same } : {}), ...(siteOn ? { on_site: !s.offSite && !s.same } : {}) };
 }
 
 async function viewStart(m, params) {
@@ -185,7 +185,7 @@ function startTest(ctx, editing = false, focus = '') {
       <div class="field"><label for="s-price">Your price (optional)</label><input id="s-price" class="short" maxlength="40" autocomplete="off" placeholder="£4.99 a month" value="${esc(s.price || '')}" aria-describedby="s-price-h"><p class="hint" id="s-price-h">Testers say what they'd expect to pay first, then whether they'd pay this. No price yet? Leave it empty.</p></div>
       <div class="field"><label for="s-cat">Category</label><select id="s-cat" aria-describedby="s-cat-h">${cat ? '' : '<option value="" selected disabled>Choose a category</option>'}${CATEGORIES.map((c) => `<option ${c === cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <p class="hint" id="s-cat-h">${s.cat ? '' : cat ? 'We picked this for you. ' : 'We couldn\'t tell from your line, so please choose one. '}${openCats ? '' : 'People who build in the same category never test your app.'}</p>${openCats ? sameField('s', !!s.same) : ''}</div>
-      ${listedField('s', s.listed !== false)}
+      ${listedField('s', s.listed !== false)}${siteField('s', !!s.offSite, !!s.same)}
       <details ${s.login ? 'open' : ''}><summary><strong>Does it need a login?</strong></summary><div class="field"><label for="s-login">A test login, never a real one</label><input id="s-login" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="test@example.com / a made-up password" value="${esc(s.login || '')}"><p class="hint">Testers see it with the main job.</p></div></details></section>
       <div id="s-warn" aria-live="polite"></div>
       <div class="row start-go"><button type="submit">Use this test</button><button type="button" class="link" id="s-back">Back</button></div></form>`);
@@ -202,6 +202,7 @@ function startTest(ctx, editing = false, focus = '') {
   $('#s-price').oninput = () => { s.price = $('#s-price').value; save(); const q = freeScript(name, goal, [], s.price).value_question; $('#s-pay').textContent = q; $('#s-pay').hidden = !q; };
   $('#s-cat').onchange = () => { s.cat = $('#s-cat').value; save(); $('#s-cat-h').textContent = openCats ? '' : 'People who build in the same category never test your app.'; };
   if ($('#s-same')) $('#s-same').onchange = () => { s.same = $('#s-same').checked; save(); };
+  wireSite('s', (off) => { s.offSite = off; save(); });
   $('#s-listed').onchange = () => { s.listed = $('#s-listed').checked; save(); };
   $('#s-login').oninput = () => { s.login = $('#s-login').value; save(); };
   // Screen by screen, as testers get it: with the added steps, the price and any test login as they stand now.

@@ -60,7 +60,7 @@
   };
   // Their app has had its free test and nothing else is open, so members can say they'd test it next.
   var notOpen = function (a) { var rs = db.requests.filter(function (r) { return r.app_id === a.id; }); return !a.resting && a.status === 'approved' && rs.length > 0 && !rs.some(function (r) { return r.status === 'open'; }); };
-  var appOut = function (a) { return Object.assign({ not_open: notOpen(a), listed: false, hide_same: true, interest: a.listed && notOpen(a) ? 2 : 0, icon: null, tagline: null, goal: null, steps: [], price: '', resting: false, tests_done: db.requests.filter(function (r) { return r.app_id === a.id; }).reduce(function (t, r) { return t + r.assignments.length; }, 0), tests_coming: db.requests.filter(function (r) { return r.app_id === a.id && r.status === 'open' && !r.first_test; }).reduce(function (t, r) { return t + Math.max(0, r.slots - r.assignments.length); }, 0), first_test: firstTest(a), fix_list: true }, a); };
+  var appOut = function (a) { return Object.assign({ not_open: notOpen(a), listed: false, hide_same: true, on_site: false, interest: a.listed && notOpen(a) ? 2 : 0, icon: null, tagline: null, goal: null, steps: [], price: '', resting: false, tests_done: db.requests.filter(function (r) { return r.app_id === a.id; }).reduce(function (t, r) { return t + r.assignments.length; }, 0), tests_coming: db.requests.filter(function (r) { return r.app_id === a.id && r.status === 'open' && !r.first_test; }).reduce(function (t, r) { return t + Math.max(0, r.slots - r.assignments.length); }, 0), first_test: firstTest(a), fix_list: true }, a); };
   // A test is named after the builder's own main task, as in the club's src/club.js.
   var objective = function (s) { var own = s.tasks.filter(function (x) { return !/^\s*(before you tap or click anything|when did you last)\b/i.test(x.goal); });
     return (own.filter(function (x) { return x.ask_ease; })[0] || own[0] || s.tasks[0] || {}).goal || ''; };
@@ -113,7 +113,7 @@
   document.addEventListener('change', function (ev) { if (ev.target.classList && ev.target.classList.contains('bc')) setTimeout(ready, 0); });
 
   var addApp = function (b) {
-    var a = { id: id('a'), name: String(b.name || '').trim(), platform: b.platform, platform_label: b.prototype ? LABEL[b.platform].replace('Website', 'Prototype') : LABEL[b.platform], category: b.category, link: b.link, tagline: b.tagline || null, listed: !!b.listed, hide_same: b.hide_same !== false, goal: b.goal, steps: b.steps || [], price: b.price || '', status: 'pending', created_at: iso() };
+    var a = { id: id('a'), name: String(b.name || '').trim(), platform: b.platform, platform_label: b.prototype ? LABEL[b.platform].replace('Website', 'Prototype') : LABEL[b.platform], category: b.category, link: b.link, tagline: b.tagline || null, listed: !!b.listed, hide_same: b.hide_same !== false, on_site: !!b.on_site, goal: b.goal, steps: b.steps || [], price: b.price || '', status: 'pending', created_at: iso() };
     db.apps.push(a); return a; };
   // The real club asks an AI whether the task is clear. Here a few vague openings stand in for it.
   var checkTask = function (m, b) { var g = String(b.goal || '').trim();
@@ -128,7 +128,7 @@
   var routes = [
     ['POST', /^\/api\/start\/draft$/, draft],
     ['POST', /^\/api\/start\/check-task$/, checkTask],
-    ['GET', /^\/api\/info$/, function () { return { beta: false, club_opens: '2027-04-30T00:00:00.000Z', signups: true, start: true, open_apps: true, open_categories: true, paid_tests: true }; }],
+    ['GET', /^\/api\/info$/, function () { return { beta: false, club_opens: '2027-04-30T00:00:00.000Z', signups: true, start: true, open_apps: true, open_categories: true, site_apps: true, paid_tests: true }; }],
     // "Hear from people outside the club": the same checks as the club, kept in this page only.
     ['GET', /^\/api\/paid-tests$/, function () { return { min_price: 15, interest: db.paidTests || null }; }],
     ['PUT', /^\/api\/paid-tests$/, function (m, b) { if (!(b.testers >= 1)) fail(400, 'Choose how many testers.'); if (!(b.price >= 15)) fail(400, 'The least is \u00a315 a test.'); db.paidTests = { testers: b.testers, price: b.price }; return { min_price: 15, interest: db.paidTests }; }],
@@ -154,7 +154,7 @@
       if (db.me.plan === 'free' && db.apps.length) fail(403, 'Free membership includes one app. Full membership adds more.', 'one_app');
       return { app: appOut(addApp(b)) }; }],
     ['POST', /^\/api\/apps\/check-task$/, checkTask],
-    ['PUT', /^\/api\/apps\/([\w-]+)$/, function (m, b) { var a = findApp(m[1]); ['name', 'category', 'link'].forEach(function (k) { if (b[k]) a[k] = b[k]; }); if ('tagline' in b) a.tagline = b.tagline || null; if ('listed' in b) a.listed = !!b.listed; if ('hide_same' in b) a.hide_same = !!b.hide_same; if ('goal' in b) a.goal = b.goal; if ('steps' in b) a.steps = b.steps.filter(function (x) { return x.trim(); }); if ('price' in b) a.price = b.price; return { app: appOut(a) }; }],
+    ['PUT', /^\/api\/apps\/([\w-]+)$/, function (m, b) { var a = findApp(m[1]); ['name', 'category', 'link'].forEach(function (k) { if (b[k]) a[k] = b[k]; }); if ('tagline' in b) a.tagline = b.tagline || null; if ('listed' in b) a.listed = !!b.listed; if ('hide_same' in b) a.hide_same = !!b.hide_same; if ('on_site' in b) a.on_site = !!b.on_site; if ('goal' in b) a.goal = b.goal; if ('steps' in b) a.steps = b.steps.filter(function (x) { return x.trim(); }); if ('price' in b) a.price = b.price; return { app: appOut(a) }; }],
     ['POST', /^\/api\/apps\/([\w-]+)\/(pause|resume)$/, function (m) { findApp(m[1]).resting = m[2] === 'pause'; return { ok: true }; }],
     ['PUT', /^\/api\/apps\/([\w-]+)\/icon$/, function () { return { ok: true }; }],
     ['DELETE', /^\/api\/apps\/([\w-]+)$/, function (m) { db.apps = db.apps.filter(function (a) { return a.id !== m[1]; }); return { released: 0 }; }],
