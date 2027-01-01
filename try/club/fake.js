@@ -55,7 +55,7 @@
     if (app !== firstApp()) return null;
     var ready = db.requests.filter(function (r) { return r.first_test; })[0];
     if (ready) return { status: 'ready', tester: 'Sam', path: '#/request/' + ready.id };
-    if (!db.mine.some(function (a) { return a.status !== 'claimed' && a.status !== 'released'; })) return { status: 'locked' };
+    if (!db.mine.some(function (a) { return a.status !== 'claimed' && a.status !== 'released'; })) return { status: 'waiting', with: 'open', due: null, give: true };
     return { status: 'waiting', with: 'open', due: null };
   };
   // Their app has had its free test and nothing else is open, so members can say they'd test it next.
@@ -87,13 +87,13 @@
   // Nothing is recorded here: they're already recording this test. Pretend it was, and send it.
   var pretendSend = function () {
     var a = current(); if (!a) return;
-    // As in the club: sending their first test opens their own app's free one. By then its checks have passed.
-    var app = firstApp(); var opened = app && !app.resting && firstTest(app).status === 'locked' ? app : null; if (opened) opened.status = 'approved';
+    // As in the club: sending their first test lets them watch their own app's. By then its checks have passed.
+    var app = firstApp(); var opened = app && !app.resting && firstTest(app).give ? app : null; if (opened) opened.status = 'approved';
     a.status = 'delivered'; db.stage = db.stage === 'new' ? 'sent' : db.stage; try { localStorage.removeItem('iv-do-' + a.id); } catch (e) { /* ignore */ } keep(); showSkip();
     var m = document.getElementById('main');
     document.body.classList.remove('testing');
     m.innerHTML = '<section class="card stack" style="max-width:560px;margin:0 auto"><h1>We\'ll skip the recording</h1><p>In the real club you\'d now record your screen and voice while you try ' + QUEUE[a.request_id].app.name + ', for about 10 minutes, then send it.</p>' +
-      '<p><strong>In this practice copy, we\'ve pretended you did. Your test has been sent.</strong></p>' + (opened ? '<p class="note ok"><strong><span id="opened-app"></span> is now open for its free test.</strong> In the real club, we\'d email you when your recording is ready.</p>' : '') +
+      '<p><strong>In this practice copy, we\'ve pretended you did. Your test has been sent.</strong></p>' + (opened ? '<p class="note ok"><strong>You\'ve done your part for <span id="opened-app"></span>.</strong> In the real club, we\'d email you when someone\'s tested it, and you could watch it straight away.</p>' : '') +
       '<div><a class="btn" href="#/build">Carry on</a></div></section>';
     if (opened) document.getElementById('opened-app').textContent = opened.name;
     window.scrollTo(0, 0);
@@ -128,7 +128,7 @@
   var routes = [
     ['POST', /^\/api\/start\/draft$/, draft],
     ['POST', /^\/api\/start\/check-task$/, checkTask],
-    ['GET', /^\/api\/info$/, function () { return { beta: false, club_opens: '2027-04-30T00:00:00.000Z', signups: true, start: true, paid_tests: true }; }],
+    ['GET', /^\/api\/info$/, function () { return { beta: false, club_opens: '2027-04-30T00:00:00.000Z', signups: true, start: true, open_apps: true, paid_tests: true }; }],
     // "Hear from people outside the club": the same checks as the club, kept in this page only.
     ['GET', /^\/api\/paid-tests$/, function () { return { min_price: 15, interest: db.paidTests || null }; }],
     ['PUT', /^\/api\/paid-tests$/, function (m, b) { if (!(b.testers >= 1)) fail(400, 'Choose how many testers.'); if (!(b.price >= 15)) fail(400, 'The least is \u00a315 a test.'); db.paidTests = { testers: b.testers, price: b.price }; return { min_price: 15, interest: db.paidTests }; }],

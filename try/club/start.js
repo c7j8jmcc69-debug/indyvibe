@@ -291,15 +291,16 @@ async function startFinish(s) {
 // One thing left. Only while their app is waiting for them to give a test; otherwise Your apps says what's happening.
 async function viewReady() {
   if (!state.me) await refreshMe();
-  const { apps } = await api('/api/apps'); const a = apps.find((x) => x.first_test?.status === 'locked' && !x.first_test.checking);
+  const { apps } = await api('/api/apps'); const a = apps.find((x) => (x.first_test?.status === 'locked' || (x.first_test?.give && x.status !== 'rejected')) && !x.first_test.checking);
   if (!a) { location.replace('#/build'); return; }
   const tick = '<span class="num done" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="#D4F75A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>';
+  const open = !!a.first_test.give; const held = a.first_test.held; // open: testers can already take it (OPEN_APPS)
   const n = (a.steps || []).length; const mine = new Set(state.me.devices || []);
-  main.innerHTML = `<div class="start"><div class="start-wait"><img class="mascot" src="duo-high-five.webp" width="440" height="279" alt=""><h1>${esc(a.name)} is ready to go</h1><p>One thing left: test someone else's app, and yours gets its free test.</p></div>
+  main.innerHTML = `<div class="start"><div class="start-wait"><img class="mascot" src="duo-high-five.webp" width="440" height="279" alt=""><h1>${held ? `Your test of ${esc(a.name)} is in` : `${esc(a.name)} is ready to go`}</h1><p>${held ? 'One thing left: test someone else\'s app, then watch yours.' : open ? 'While you wait for a tester, test someone else\'s app. Then you can watch your video as soon as it\'s in.' : 'One thing left: test someone else\'s app, and yours gets its free test.'}</p></div>
     <section class="card start-script"><ol>
       <li>${tick}<div><strong>App added</strong><span class="small muted">${a.status === 'approved' ? 'We\'ve checked it, and it\'s approved.' : 'We check it\'s safe first. Most pass within a few minutes.'}</span></div></li>
       <li>${tick}<div><strong>First test written</strong><span class="small muted">${n ? `One main job, plus ${n === 1 ? 'a step' : `${n} steps`} you added.` : 'One clear job for a stranger to do.'}</span></div></li>
-      <li><span class="num lime" aria-hidden="true">3</span><div class="stack"><div><strong>Test someone else's app</strong><br><span class="small muted">About 15 minutes. Yours opens as soon as you send it.</span></div>
+      <li><span class="num lime" aria-hidden="true">3</span><div class="stack"><div><strong>Test someone else's app</strong><br><span class="small muted">${open ? 'About 15 minutes. You need to do this before you can watch yours.' : 'About 15 minutes. Yours opens as soon as you send it.'}</span></div>
         <div class="pick" role="group" aria-labelledby="r-dev"><strong id="r-dev">What can you test on?</strong><div class="row">${[['iphone', 'iPhone'], ['android', 'Android phone'], ['laptop', 'Laptop']].map(([v, l]) => `<button type="button" class="secondary" data-dev="${v}" aria-pressed="${mine.has(v)}">${l}</button>`).join('')}</div><p class="err" id="r-err" role="alert" hidden>Choose at least one.</p></div>
         ${RECORDING_NOTICE}<div><button type="button" id="r-go">Choose an app to test</button></div></div></li></ol></section>
     <p style="text-align:center"><a class="btn link" href="#/build">I'll do this later</a></p></div>`;

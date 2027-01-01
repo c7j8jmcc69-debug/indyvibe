@@ -139,7 +139,7 @@ function chip(status) {
     open: ['ok', 'Open'], claimed: ['info', 'Taken, not started'], recording: ['info', 'Recording'], in_review: ['warn', 'Quick check by Indy Vibe'],
     delivered: ['ok', 'Ready to watch'], rated: ['info', 'Rated'], released: ['info', 'Given back'], cancelled: ['info', 'Cancelled'],
     discarded: ['info', 'Given back'], expired: ['info', 'Time ran out'], pending_review: ['warn', 'Quick check by Indy Vibe'], closed: ['info', 'Closed'],
-    paused: ['info', 'Removed'], done: ['info', 'Done'], testing: ['info', 'Being tested'], resting: ['warn', 'Testing paused'],
+    held: ['warn', 'Your turn'], paused: ['info', 'Removed'], done: ['info', 'Done'], testing: ['info', 'Being tested'], resting: ['warn', 'Testing paused'],
   };
   const [k, label] = map[status] || ['info', status];
   return `<span class="chip ${k}">${esc(label)}</span>`;
@@ -147,7 +147,7 @@ function chip(status) {
 // "Open" only when testers can really take the test: places left, its app approved, and testing not paused.
 const places = (r) => r.slots + (r.reopens || 0); // a poorly rated test adds a place for a replacement
 const fullStatus = (r) => (!['open', 'closed'].includes(r.status) || !(r.filled >= places(r)) ? null : r.delivered >= places(r) ? 'done' : 'testing');
-const testStatus = (r, app) => (fullStatus(r) ? fullStatus(r) : app.status === 'rejected' && r.status !== 'cancelled' ? 'rejected' : r.status !== 'open' ? r.status : app.status !== 'approved' ? app.status : app.resting ? 'resting' : 'open');
+const testStatus = (r, app) => (r.held ? 'held' : fullStatus(r) ? fullStatus(r) : app.status === 'rejected' && r.status !== 'cancelled' ? 'rejected' : r.status !== 'open' ? r.status : app.status !== 'approved' ? app.status : app.resting ? 'resting' : 'open');
 async function refreshMe() {
   const d = await api('/api/me');
   state.me = d.member; state.balance = d.balance;
@@ -347,10 +347,13 @@ async function viewJoin() {
   main.innerHTML = `<div style="max-width:560px;margin:0 auto">
   <h1>Get your app tested, free</h1>
   <p>Test someone's app, and someone tests yours. You get a video of a person using your app for the first time and saying out loud what's confusing.</p>
-  <section class="card"><h2>Give one, get one</h2><ol>
+  <section class="card"><h2>Give one, get one</h2>${i.open_apps ? `<ol>
+    <li><strong>Add your app.</strong> Once we've checked it's safe, another member can test it. Just here to test for someone? You can skip this.</li>
+    <li><strong>Test another app.</strong> About 15 minutes, recording your screen and voice.</li>
+    <li><strong>Watch your test.</strong> You can watch your video once you've tested someone else's app. We'll email you when it's in.</li></ol>` : `<ol>
     <li><strong>Add your app.</strong> Just here to test for someone? You can skip this.</li>
     <li><strong>Test another app.</strong> About 15 minutes, recording your screen and voice.</li>
-    <li><strong>Get your test.</strong> Your app goes on the list for other members to test. We'll email you when yours is ready.</li></ol>
+    <li><strong>Get your test.</strong> Your app goes on the list for other members to test. We'll email you when yours is ready.</li></ol>`}
     <p style="margin:0">Members do every test, so we can't promise a date. It depends on who's around and has the right device.</p></section>
   <form id="j" class="card stack" novalidate>
     <div class="field"><label for="j-name">First name</label><input id="j-name" maxlength="40" autocomplete="given-name"><p class="hint">Builders see it beside tests you give.</p></div>
@@ -368,7 +371,7 @@ async function viewJoin() {
     <div class="field"><label for="j-code">Code</label><input id="j-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"><p class="hint" id="j-dev"></p></div>
     <div class="row"><button type="submit">Become a member</button><button type="button" class="link" id="j-back">Change my details</button></div>${againHtml}</form>
   <section class="card"><h2>What's free, and what isn't</h2><p>Everyone who signs up is a member.</p><ul>
-    <li><strong>Free membership:</strong> one app, one recorded test of it once you've given one, and testing as many other apps as you like.</li>
+    <li><strong>Free membership:</strong> one app, one recorded test of it ${i.open_apps ? 'to watch ' : ''}once you've given one, and testing as many other apps as you like.</li>
     <li><strong>Full membership:</strong> more apps, and more tests of them. You pay with credits, and earn one for each test you give that's rated 3 stars or more. Free members earn credits too, but only full members can spend them.</li></ul>
     <p class="small muted" style="margin:0">No card needed. Nothing starts charging later.</p></section>
   <p style="margin-top:16px">Already a member? <a href="#/signin">Sign in</a></p></div>`;
@@ -530,14 +533,34 @@ const CATEGORIES = ['Productivity', 'Finance', 'Health & Fitness', 'Lifestyle', 
 // Our own apps take any number of testers (999 slots; members choose up to 5), so "of 999" would mean nothing.
 // In quotes, because it's what the builder wrote (owner, 28 Dec 2026).
 const testName = (r) => { const t = (r.objective || '').trim(); return t ? `"${t.length > 80 ? `${t.slice(0, 80).replace(/[\s,.;:]+\S*$/, '')}…` : t}"` : 'Your test'; };
+const seeTest = (r) => (r.held ? 'See your test' : r.to_watch ? 'Watch and rate' : r.delivered ? 'Watch again' : 'See progress');
 const testerCount = (r, of = places(r)) => (r.slots > 5 ? (r.filled ? `${r.filled} tester${r.filled === 1 ? '' : 's'} so far` : 'No testers yet') : `${r.filled} of ${of} tester${of === 1 ? '' : 's'}${r.filled >= of || !['open', 'pending_review'].includes(r.status) ? '' : ' so far'}`);
+// The video is in, but they haven't tested anyone's app yet (owner, 1 Jan 2027). Says what we know without giving away the test.
+function heldCard(name, tester, h, checking, href) {
+  const facts = [`${fmtTime(h.duration_ms)} long`, h.stuck ? `${esc(tester)} got stuck ${h.stuck === 1 ? 'once' : h.stuck === 2 ? 'twice' : `${h.stuck} times`}` : ''].filter(Boolean).join(' · ');
+  return `<section class="card stack" id="held"><h2>${esc(tester)} tested ${esc(name)}</h2><p class="muted small" style="margin:0">${facts}</p>
+    ${checking ? '<p><strong>Thanks for giving a test.</strong> It needs a quick look first. If it\'s fine, you can watch yours straight after.</p>'
+    : `<p><strong>Test someone else's app, then watch yours.</strong> It takes about 15 minutes, and your video is ready as soon as you've sent it and it passes our checks.</p>${RECORDING_NOTICE}<div><a class="btn" href="${href}">Choose an app to test</a></div>`}
+    ${h.keep_until ? `<p class="small muted">We keep your video until ${fmtDate(h.keep_until).split(",")[0]}.</p>` : ''}</section>`;
+}
+// Open to testers, and they haven't given a test yet.
+function giveCard(a, f, href) {
+  const n = esc(a.name); const where = f.replacement ? `Sorry that one wasn't good enough. ${n} is back on the list for another member to test.` : f.with === 'taken' ? `Someone is testing ${n}.`
+    : a.status === 'pending' ? `We're checking ${n} is safe. Most apps pass within a few minutes, then another member can test it.` : `${n} is open, so another member can test it now.`;
+  return `<section class="card stack"><h2>${f.checking ? 'Thanks for giving a test' : 'While you wait, test someone else\'s app'}</h2><p>${where} We can't promise a date, but we'll email you when your video is in.</p>
+    ${f.checking ? '<p>Your test needs a quick look first. If it\'s fine, you can watch your video as soon as it arrives.</p>'
+    : `<p><strong>You'll need to test one app before you can watch yours.</strong> It takes about 15 minutes.</p>${RECORDING_NOTICE}<div><a class="btn" href="${href}">Choose an app to test</a></div>`}</section>`;
+}
 async function viewBuild() {
   const [{ apps, first_used: used }, { requests }] = await Promise.all([api('/api/apps'), api('/api/requests')]);
   const toWatch = requests.reduce((t, r) => t + r.to_watch, 0);
   const free = isFree(); const live = apps.find((a) => a.status !== 'rejected');
-  const easy = free && !live && !used && !!(await info).start; const paid = (await info).paid_tests; // the new onboarding writes their test for them
+  const easy = free && !live && !used && !!(await info).start; const clubInfo = await info; const paid = clubInfo.paid_tests; // the new onboarding writes their test for them
+  const pickTest = (state.me.devices || []).length ? '#/test' : '#/ready';
   const firstTest = (a) => { const f = a.first_test; if (!f) return '';
     const box = (h, html) => `<section class="card stack"><h2>${h}</h2>${html}</section>`;
+    if (f.held) return heldCard(a.name, f.tester, f.held, f.checking, pickTest);
+    if (f.give && f.status === 'waiting') return a.status === 'rejected' ? '' : giveCard(a, f, pickTest);
     if (f.status === 'ready') return a.tests_done > 1 ? '' : box(`Your first test of ${esc(a.name)} is ready`, `<p>Watch where ${esc(f.tester || 'Christian')} got stuck, and what worked.</p><a class="btn" href="${esc(f.path)}">Watch it</a>`);
     if (f.status === 'locked') return f.checking ? box('Thanks for giving a test', `<p>It needs a quick look first. If it's fine, ${esc(a.name)} opens for its free test straight after.</p>`)
       : `<section class="card stack"><div class="row spread"><h2 style="margin:0">Test someone else's app</h2><span class="small muted">2 of 3 done</span></div><div class="task-dots" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i></div>
@@ -551,13 +574,13 @@ async function viewBuild() {
     if (f.replacement) return box('You\'re getting a new test', `<p>Sorry that one wasn't good enough. Christian will record a new test of ${esc(a.name)} by ${by}, and we'll email you when it's ready.</p>`);
     if (f.with === 'owner') return box(`Christian is testing ${esc(a.name)}`, `<p>${ready}</p>`);
     if (f.with === 'taken') return box(`Someone is testing ${esc(a.name)}`, `<p>${ready}</p>`);
-    return box(`${esc(a.name)} is ${a.status === 'pending' ? 'nearly ready' : 'open'} for its free test`, `<p>${a.status === 'pending' ? 'We check that every app is safe before others see it. Most pass within a few minutes; if yours needs a closer look, a person checks it, usually within one working day. Then another builder can take it.' : 'You\'ve given a test, so another builder can now take yours.'} ${by ? `If nobody has in time, Christian does it. Either way, it should be ready by ${by}.` : 'We can\'t promise a date, but we\'ll email you when it\'s ready.'}</p>`); };
+    return box(`${esc(a.name)} is ${a.status === 'pending' ? 'nearly ready' : 'open'} for its free test`, `<p>${a.status === 'pending' ? 'We check that every app is safe before others see it. Most pass within a few minutes; if yours needs a closer look, a person checks it, usually within one working day. Then another builder can take it.' : 'Another builder can take it now.'} ${by ? `If nobody has in time, Christian does it. Either way, it should be ready by ${by}.` : 'We can\'t promise a date, but we\'ll email you when it\'s ready.'}</p>`); };
   const testsOf = (id) => requests.filter((r) => r.app.id === id && (r.status !== 'cancelled' || r.filled));
   const removed = requests.filter((r) => r.filled && !apps.some((a) => a.id === r.app.id)); // recordings outlive a removed app
   const waiting = (a) => testsOf(a.id).reduce((t, r) => t + r.to_watch, 0);
   const shown = [...apps].sort((x, y) => (waiting(y) > 0) - (waiting(x) > 0)); // apps with something to watch come first
-  const testRow = (r, app, name, resume = '') => `<div class="row spread test-row"><span class="small"><strong class="test-name">${name ? `${esc(name)}: ` : ''}${esc(testName(r))}</strong> ${chip(testStatus(r, app))}<br>${testerCount(r)} · ${r.task_count} task${r.task_count === 1 ? '' : 's'}${r.delivered ? `<br>${r.delivered} recording${r.delivered === 1 ? '' : 's'} ready${r.to_watch ? ` · <strong>${r.to_watch} not rated yet</strong>` : ''}` : ''}</span>
-    <span class="row test-acts">${resume}<a class="btn ${r.to_watch ? 'lime' : 'secondary'}" href="#/request/${r.id}" aria-label="${r.to_watch ? 'Watch and rate' : r.delivered ? 'Watch again' : 'See progress'}: ${esc(r.app.name)}, ${esc(testName(r))}">${r.to_watch ? 'Watch and rate' : r.delivered ? 'Watch again' : 'See progress'}</a></span></div>`;
+  const testRow = (r, app, name, resume = '') => `<div class="row spread test-row"><span class="small"><strong class="test-name">${name ? `${esc(name)}: ` : ''}${esc(testName(r))}</strong> ${chip(testStatus(r, app))}<br>${testerCount(r)} · ${r.task_count} task${r.task_count === 1 ? '' : 's'}${r.held ? '<br>Test an app to watch your recording' : r.delivered ? `<br>${r.delivered} recording${r.delivered === 1 ? '' : 's'} ready${r.to_watch ? ` · <strong>${r.to_watch} not rated yet</strong>` : ''}` : ''}</span>
+    <span class="row test-acts">${resume}<a class="btn ${r.to_watch ? 'lime' : 'secondary'}" href="#/request/${r.id}" aria-label="${seeTest(r)}: ${esc(r.app.name)}, ${esc(testName(r))}">${seeTest(r)}</a></span></div>`;
   // The title bar holds what belongs to the app: its details, pausing and removing. The body holds its tests, and asking for more.
   // The app's own task only starts off its first test. A test keeps its own copy, so once one is sent, changing it here would do nothing.
   const appRow = (a) => { const tests = testsOf(a.id); const dead = a.status === 'rejected'; const canAsk = !dead && !a.resting && !free; const id = `l-${a.id}`;
@@ -580,8 +603,8 @@ async function viewBuild() {
   main.innerHTML = `
   <div class="row spread"><h1>Your apps</h1><div class="row"><button class="secondary" id="add-app" ${free && (live || easy) ? 'hidden' : ''}>Add ${free ? 'your' : 'an'} app</button>${toWatch ? `<a class="btn lime" href="#/request/${requests.find((r) => r.to_watch).id}">${toWatch} new test${toWatch > 1 ? 's' : ''} to watch</a>` : ''}</div></div>
   ${apps.map(firstTest).join('')}
-  ${/* one app at a time: the closest to five, leaving out any that have asked for enough already (owner, 28 Dec 2026) */ shown.filter((a) => a.status === 'approved' && !a.resting && a.tests_done > 0 && stillNeeds(a) > 0).sort((x, y) => stillNeeds(x) - stillNeeds(y)).slice(0, 1).map((a) => fiveCard(a.tests_done, a, free && a.interest ? '' : toWatch ? 'secondary' : 'lime')).join('')}
-  ${free && !live ? '<p class="note ok">' + (used ? '<strong>You\'ve had your free test.</strong> You can still add an app, but more tests of it need full membership.' : '<strong>First, add your app.</strong> Then test someone else\'s, and yours gets its free test.') + '</p>' + (easy ? '<p>All we need is its name and one line on what it does. We write the test for you.</p>' : '') + '<p class="row">' + (easy ? '<a class="btn" href="#/start">Add your app</a> ' : '') + '<a class="btn secondary" href="#/test">Skip: I\'m just here to test</a> <span class="small muted">You can add an app later.</span></p>' : ''}
+  ${/* one app at a time: the closest to five, leaving out any that have asked for enough already (owner, 28 Dec 2026) */ shown.filter((a) => a.status === 'approved' && !a.resting && a.tests_done > 0 && stillNeeds(a) > 0 && !a.first_test?.held).sort((x, y) => stillNeeds(x) - stillNeeds(y)).slice(0, 1).map((a) => fiveCard(a.tests_done, a, free && a.interest ? '' : toWatch ? 'secondary' : 'lime')).join('')}
+  ${free && !live ? '<p class="note ok">' + (used ? '<strong>You\'ve had your free test.</strong> You can still add an app, but more tests of it need full membership.' : clubInfo.open_apps ? '<strong>First, add your app.</strong> Another member tests it, and you can watch once you\'ve tested someone else\'s.' : '<strong>First, add your app.</strong> Then test someone else\'s, and yours gets its free test.') + '</p>' + (easy ? '<p>All we need is its name and one line on what it does. We write the test for you.</p>' : '') + '<p class="row">' + (easy ? '<a class="btn" href="#/start">Add your app</a> ' : '') + '<a class="btn secondary" href="#/test">Skip: I\'m just here to test</a> <span class="small muted">You can add an app later.</span></p>' : ''}
   <section class="card" id="add-card" aria-labelledby="add-h" hidden>
     <h2 id="add-h">Add ${free ? 'your' : 'an'} app</h2>
     <form id="app-form" class="stack" novalidate>
@@ -963,33 +986,35 @@ async function viewResults(m) {
   const { request: r, app } = d;
   const tasks = r.script.tasks || [];
   // One recording at a time, starting with the first they haven't watched. The rest are a press away (owner, 28 Dec 2026).
+  const held = d.assignments.find((a) => a.held);
   const isNew = (a) => !a.rating && !a.practice;
   const ready = d.assignments.filter((a) => a.recording && ['delivered', 'rated'].includes(a.status)).sort((a, b) => isNew(b) - isNew(a));
   for (const a of ready) a.tell = r.mine !== false && !a.practice; // the tester sees when they first press play, so say so
   const stuckOn = (a) => a.recording.markers.some((x) => x.kind === 'stuck'); const fresh = ready.filter(isNew).length;
   const compare = ready.length > 1 ? easeAcross(tasks, ready) : '';
-  const wait = !ready.length && !app.resting && !state.me.is_owner && ['open', 'pending_review'].includes(r.status);
+  const wait = !ready.length && !held && !app.resting && !state.me.is_owner && ['open', 'pending_review'].includes(r.status);
   const reuse = r.mine !== false && !isFree() && ['approved', 'pending'].includes(app.status); // their own test, of an app they still have
-  const held = app.resting ? 'Testing is paused. Resume it from Your apps to use this as a template.' : app.status === 'pending' && r.status !== 'cancelled' ? 'You can use this as a template once we\'ve finished checking your app.' : '';
+  const noReuse = app.resting ? 'Testing is paused. Resume it from Your apps to use this as a template.' : app.status === 'pending' && r.status !== 'cancelled' ? 'You can use this as a template once we\'ve finished checking your app.' : '';
   main.innerHTML = `
   <p><a href="#/build">← Your apps and tests</a></p>
-  <div class="row spread"><h1>${esc(app.name)}</h1><div class="row">${chip(testStatus(r, app))}${!r.first_test && ['open', 'pending_review'].includes(r.status) && (r.filled ?? 0) < r.slots ? '<button class="link" id="stop-test">Stop this test</button>' : ''}</div></div>
+  <div class="row spread"><h1>${esc(app.name)}</h1><div class="row">${chip(held ? 'held' : testStatus(r, app))}${!r.first_test && ['open', 'pending_review'].includes(r.status) && (r.filled ?? 0) < r.slots ? '<button class="link" id="stop-test">Stop this test</button>' : ''}</div></div>
   <p class="test-name">${esc(testName(r))}</p>
   <p class="muted">${esc(app.platform_label)} · ${testerCount(r)} · asked ${fmtDate(r.created_at)}${r.best_if ? ` · best if the tester ${esc(r.best_if)}` : ''}</p>
   ${r.status === 'pending_review' ? '<p class="note small">We check a member\'s first test, and any wording that might put testers at risk, before testers see it. It usually takes a few minutes, or up to one working day if a person needs to look.</p>' : ''}
-  ${d.assignments.length ? '' : `<div class="card empty">No tester yet. ${app.resting ? 'Testing is paused, so new testers can\'t see it. Resume it from Your apps.' : r.first_test && !r.owner_backs ? 'We can\'t promise when a member will take it, but we\'ll email you when your test is ready.' : 'We\'ll email you when a recording is ready.'} ${app.status === 'pending' ? 'Indy Vibe is still checking your app.' : ''}</div>`}
+  ${d.assignments.length ? '' : `<div class="card empty">No tester yet. ${app.resting ? 'Testing is paused, so new testers can\'t see it. Resume it from Your apps.' : r.first_test && !r.owner_backs ? 'We can\'t promise when a member will take it, but we\'ll email you when your test is ready.' : 'We\'ll email you when a recording is ready.'}${r.give ? ' You\'ll need to test someone else\'s app before you can watch it.' : ''} ${app.status === 'pending' ? 'Indy Vibe is still checking your app.' : ''}</div>`}
   ${wait ? '<div id="next-step"></div>' : ''}
   ${fresh ? '' : compare}
   ${ready.length > 1 ? `<section class="card pick" aria-labelledby="pick-h"><h2 id="pick-h">${ready.length} recordings${fresh ? `, ${fresh} to watch` : ''}</h2>
     <div class="row" role="group" aria-labelledby="pick-h">${ready.map((a, i) => `<button type="button" class="secondary" data-pick="${a.id}" aria-pressed="${!i}"><strong>${esc(a.tester_name)}</strong> <span class="small">${isNew(a) ? 'New' : a.rating ? `${a.rating.stars} star${a.rating.stars > 1 ? 's' : ''}` : ''}${stuckOn(a) ? ' · got stuck' : ''}</span></button>`).join('')}</div></section>` : ''}
+  ${held ? heldCard(app.name, held.tester_name, held.held, d.request.checking, (state.me.devices || []).length ? '#/test' : '#/ready') : ''}
   ${ready.map((a, i) => resultCard(a, tasks, r.script, r.owner_backs, i > 0)).join('')}
   ${fresh ? compare : ''}
-  ${d.assignments.filter((a) => !ready.includes(a)).map((a) => resultCard(a, tasks, r.script, r.owner_backs)).join('')}
-  ${ready.length ? fiveCard(app.tests_done, app) : ''}
+  ${d.assignments.filter((a) => !ready.includes(a) && !a.held).map((a) => resultCard(a, tasks, r.script, r.owner_backs)).join('')}
+  ${ready.length && !held ? fiveCard(app.tests_done, app) : ''}
   <section class="card stack"><details><summary><strong>Your test script</strong></summary><p>${esc(r.script.intro)}</p><ol>${tasks.map((t) => `<li>${esc(t.goal)}</li>`).join('')}</ol>
   <p><strong>Last question:</strong> ${esc(r.script.final_question)}</p>${r.script.value_question ? `<p><strong>Would they pay:</strong> ${esc(r.script.value_question)}</p>` : ''}</details>
-  <div class="row"><button type="button" class="secondary" id="preview-test">Preview the test</button>${reuse ? (held ? '<button type="button" class="secondary" disabled aria-describedby="reuse-h">Use as a template</button>' : `<a class="btn secondary" href="#/new?app=${app.id}&from=${r.id}" aria-describedby="reuse-h">Use as a template</a>`) : ''}</div>
-  ${reuse ? `<p class="hint" id="reuse-h">${held || 'Use as a template starts a new test with all of this filled in. You can change it before you send it.'}</p>` : ''}</section>`;
+  <div class="row"><button type="button" class="secondary" id="preview-test">Preview the test</button>${reuse ? (noReuse ? '<button type="button" class="secondary" disabled aria-describedby="reuse-h">Use as a template</button>' : `<a class="btn secondary" href="#/new?app=${app.id}&from=${r.id}" aria-describedby="reuse-h">Use as a template</a>`) : ''}</div>
+  ${reuse ? `<p class="hint" id="reuse-h">${noReuse || 'Use as a template starts a new test with all of this filled in. You can change it before you send it.'}</p>` : ''}</section>`;
   $('#preview-test').onclick = () => previewTest({ name: app.name, about: `${app.platform_label} · about ${r.minutes} minutes`, link: app.link, script: r.script, sent: true });
   for (const a of ready) wirePlayer(a, tasks);
   const picks = $$('[data-pick]');
@@ -1179,7 +1204,7 @@ async function viewQueue() {
   main.innerHTML = `
   ${state.me.is_owner ? '<p class="note">Your own apps aren\'t listed here. <button class="link" id="pv-start">View as a free tester</button> to see what others see.</p>' : ''}
   <h1>Test an app, earn a credit</h1>
-  <p class="muted">Each test takes 8 to 20 minutes. Think out loud the whole time. If the builder rates it 3 stars or more, you earn 1 credit to spend on a test of your own app.${isFree() ? ' <strong>If you add an app, your first one also opens its free test.</strong> Spending credits needs full membership; until then we keep them for you.' : ''}</p>
+  <p class="muted">Each test takes 8 to 20 minutes. Think out loud the whole time. If the builder rates it 3 stars or more, you earn 1 credit to spend on a test of your own app.${isFree() ? (await info).open_apps ? ' <strong>If you add an app, your first one also lets you watch its free test.</strong> Spending credits needs full membership; until then we keep them for you.' : ' <strong>If you add an app, your first one also opens its free test.</strong> Spending credits needs full membership; until then we keep them for you.' : ''}</p>
   ${cur ? `<section class="card"><h2>Your test in progress</h2><div class="with-icon" style="margin:12px 0">${appIcon(cur.app)}<p style="margin:0"><strong>${esc(cur.app.name)}</strong><br>${dueLine(cur)}</p></div>
     <div class="row">${cur.app.platform === 'web_desktop' ? `<a class="btn" href="#/do/${cur.id}">Carry on</a>` : `<a class="btn" href="#/do/${cur.id}">Details and file upload</a>`}<button class="link" id="giveback">Give it back</button></div></section>` : ''}
   ${cur || lap.items.length || ph.items.length || an.items.length ? '' : '<div style="text-align:center"><img class="mascot" src="jlo-box.webp" width="400" height="342" alt="" style="width:170px"></div>'}
@@ -1602,10 +1627,11 @@ async function viewDoTest(m, params) {
         main.innerHTML = `${practice}<div class="card stack" style="text-align:center"><img class="mascot" src="jlo-star.webp" width="316" height="400" alt="" style="margin:auto">
           <h1>${res.status === 'delivered' ? 'Sent to the builder' : 'Sent: Indy Vibe will give it a quick check'}</h1>
           ${res.checks.notes.length ? `<ul style="text-align:left;max-width:520px;margin:0 auto">${res.checks.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : '<p>Everything looked good: long enough, we could hear you, and every task was marked.</p>'}
+          ${res.given ? `<p class="note ok"><strong>${res.given.request_id ? `Now you can watch your test of ${esc(res.given.app)}.` : `You've done your part for ${esc(res.given.app)}.`}</strong> ${res.given.request_id ? 'Your video is ready.' : 'When someone\'s tested it, we\'ll email you and you can watch it straight away.'}</p>` : ''}
           ${res.opened ? `<p class="note ok"><strong>${esc(res.opened)} is now open for its free test.</strong> We'll email you when your recording is ready.</p>` : ''}
           <p class="muted">You'll get 1 credit when the builder rates it 3 stars or more. If they don't rate it within 7 days, you get it anyway.</p>
           ${r.path === 'file' && res.checks.complete ? `<div class="note" style="text-align:left"><strong>You can delete the video from your ${isLaptopTest ? 'computer' : 'phone'} now.</strong> It's uploaded, so deleting your copy frees up space.${isLaptopTest || onAndroid ? '' : ' To free it straight away, also remove it from Recently Deleted in Photos.'}</div>` : ''}
-          <div class="row" style="justify-content:center"><a class="btn" href="#/test">Find another test</a>${isFree() ? '<a class="btn secondary" href="#/build">See my app</a>' : '<a class="btn secondary" href="#/credits">Your credits</a>'}</div></div>`;
+          <div class="row" style="justify-content:center">${res.given?.request_id ? `<a class="btn" href="#/request/${res.given.request_id}">Watch your test</a>` : '<a class="btn" href="#/test">Find another test</a>'}${isFree() ? '<a class="btn secondary" href="#/build">See my app</a>' : '<a class="btn secondary" href="#/credits">Your credits</a>'}</div></div>`;
       } catch (e) { $('#send').disabled = false; $('#send-state').textContent = `${e.message} Your recording is safe: press Send to try again.`; }
     };
   };
