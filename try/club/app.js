@@ -84,6 +84,11 @@ const siteAnswer = (id) => ($(`#${id}-site`) ? { on_site: !$(`#${id}-site`).chec
 
 // Owner only: "View as a free tester". The server answers as if for a new free account and refuses to save (src/preview.js).
 const DEVICE_SETS = [['iphone,android,laptop', 'All devices'], ['iphone', 'iPhone only'], ['android', 'Android only'], ['laptop', 'Laptop only'], ['iphone,laptop', 'iPhone and laptop']];
+// A test they were sent to from an email opens once they've signed in, with the code or the link (which opens a new tab). Kept for an hour.
+const want = {
+  set(hash) { try { if (/^#\/do\//.test(hash)) localStorage.setItem('iv-want', JSON.stringify({ hash, at: Date.now() })); } catch { /* private browsing */ } },
+  take() { try { const w = JSON.parse(localStorage.getItem('iv-want')); localStorage.removeItem('iv-want'); return w && Date.now() - w.at < 3600000 ? w.hash : null; } catch { return null; } },
+};
 const preview = { get: () => sessionStorage.getItem('iv_preview'),
   set(v, hash) { if (v) sessionStorage.setItem('iv_preview', v); else sessionStorage.removeItem('iv_preview'); state.me = null; preview.bar(); if (location.hash === hash) route(); else location.hash = hash; },
   bar() {
@@ -214,10 +219,12 @@ async function route() {
   leaving = null;
   document.body.classList.remove('testing');
   if (cleanup) { try { await cleanup(); } catch { /* ignore */ } cleanup = null; }
+  if (!location.hash) { const to = want.take(); if (to) { location.hash = to; return; } } // back from the sign-in link
   const hash = location.hash.split('?')[0] || '#/build';
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   if (!state.me && !routes.some(([re, , auth = true]) => !auth && re.test(hash))) {
-    try { await refreshMe(); } catch { location.hash = await findTester() ? '#/tester' : '#/signin'; return; }
+    const asked = location.hash; // api() changes it when nobody's signed in
+    try { await refreshMe(); } catch { want.set(asked); location.hash = await findTester() ? '#/tester' : '#/signin'; return; }
   }
   for (const [re, view, auth = true] of routes) {
     const m = re.exec(hash);
@@ -330,7 +337,7 @@ async function viewSignIn() {
   </div>`;
   info.then((i) => { if (i.signups && $('#to-join')) { $('#to-join').hidden = false; if (i.start) $('#to-join a').href = '#/start'; } });
   // The same sign-in for both sides: a paid tester goes to their own page.
-  const enter = async (v, to = '#/build') => { if (v.tester) { location.hash = '#/tester'; return; } await refreshMe(); location.hash = to; };
+  const enter = async (v, to = '#/build') => { if (v.tester) { location.hash = '#/tester'; return; } await refreshMe(); location.hash = want.take() || to; };
   info.then((i) => { if (i.samples) $('#as-priya')?.removeAttribute('hidden'); });
   let email = '';
   const start = async (e, again) => {
@@ -1239,7 +1246,7 @@ async function viewQueue() {
   $$('[data-claim]').forEach((b) => b.onclick = async () => {
     try { const { assignment } = await api(`/api/queue/${b.dataset.claim}/claim`, { method: 'POST' }); location.hash = `#/do/${assignment.id}`; } catch (e) { toast(e.message); route(); }
   });
-  if (cur) $('#giveback').onclick = async () => { if (confirm('Give this test back so someone else can take it?')) { await api(`/api/assignments/${cur.id}/release`, { method: 'POST' }); toast('Given back.'); route(); } };
+  if (cur) $('#giveback').onclick = () => giveBackDialog(cur, route);
   if (tests.length) $('#mine').innerHTML = `<ul class="records">${tests.map((t) => { const seen = seenBy(t); const body = `${t.rating && t.rating.stars < 3 ? (t.rating.appeal_status ? `<p class="small muted">${{ open: 'Your appeal is with Indy Vibe (we reply within 5 working days).', upheld: 'Your appeal was upheld: credit added.', declined: 'Your appeal was looked at, and the rating stands.', withdrawn: 'Your appeal closed when you deleted the recording, so the rating stands.' }[t.rating.appeal_status]}</p>`
       : t.recording?.deleted ? '' : `<p class="small"><button class="link" data-appeal="${t.id}">This rating isn't fair: ask Indy Vibe to look</button></p>`) : ''}
     ${['delivered', 'rated'].includes(t.status) ? `<p class="row small quiet"><button class="link" data-block="${t.id}" data-name="this builder">Don't match me with this builder again</button></p>` : ''}
@@ -1289,6 +1296,7 @@ function watchHold(a) {
 const goReady = (done, of) => { $('#go').disabled = done < of; $('#go-text').textContent = done < of ? `Start recording · ${done} of ${of} ready` : 'Start recording'; };
 async function viewDoTest(m, params) {
   const { assignment: a } = await api(`/api/assignments/${m[1]}`);
+  if (['discarded', 'expired', 'released'].includes(a.status)) { main.innerHTML = `<div class="card stack"><h1>${esc(a.app.name)}</h1><div>${chip(a.status)}</div><p>This test has gone back on the list, so you don't need to do anything. You can take it again if it's still there, or pick another one.</p><div><a class="btn" href="#/test">See apps to test</a></div></div>`; return; }
   if (!['claimed', 'recording'].includes(a.status)) { main.innerHTML = `<div class="card"><h1>${esc(a.app.name)}</h1>${chip(a.status)}<p>This test has been sent. Thank you.</p><a class="btn" href="#/test">Back to tests</a></div>`; return; }
   watchHold(a);
   const tasks = a.script.tasks;
@@ -1386,17 +1394,17 @@ async function viewDoTest(m, params) {
     return marks.map((x) => ({ ...x, t_ms: Math.min(ms, Math.max(0, x.t_ms + Math.min(Math.max(early, 0), 15000))) }));
   };
 
-  const giveBack = async () => {
-    if (!confirm('Give this test back so someone else can take it?')) return;
-    try { await api(`/api/assignments/${a.id}/release`, { method: 'POST' }); save({}); toast('Given back.'); location.hash = '#/test'; } catch (e) { toast(e.message); }
-  };
+  const givenBack = () => { save({}); location.hash = '#/test'; };
+  const giveBack = () => giveBackDialog(a, givenBack);
   const onHold = () => {
     main.innerHTML = `<p><a href="#/test">← Tests</a></p><section class="card stack"><h1>We've paused ${esc(a.app.name)}</h1>
       <p><strong>Please stop testing it and close it.</strong> We're checking it's safe. This is a precaution, and we may find nothing wrong.</p>
       <p>If you typed in a password you use anywhere else, change it there. If you installed anything from its website, remove it.</p>
       <p>Give the test back to take another one. It won't count against you.</p>
       <div><button id="giveback">Give it back</button></div></section>`;
-    $('#giveback').onclick = giveBack;
+    $('#giveback').onclick = async () => { // we paused it, so there's nothing to ask
+      try { await api(`/api/assignments/${a.id}/release`, { method: 'POST' }); toast('Given back.'); givenBack(); } catch (e) { toast(e.message); }
+    };
   };
 
   // --- step 1: briefing
@@ -1657,6 +1665,7 @@ async function viewDoTest(m, params) {
     };
   };
   if (isLaptopTest) (a.on_hold ? onHold : brief)(); else go(run.where ? {} : null);
+  if (params.get('back') === '1' && !a.on_hold) giveBack(); // from the email about an unfinished test
 }
 
 // ---------- credits ----------
@@ -1787,6 +1796,27 @@ async function viewAccountDelete() {
   };
 }
 
+// Giving a test back, with one optional tap to say why (owner, 2 Jan 2027). Only the owner sees the answer.
+const BACK_WHY = { no_time: 'I ran out of time', recording: 'Recording didn\'t work', app: 'The app didn\'t work', words: 'I didn\'t know what to say' };
+function giveBackDialog(a, done) {
+  const box = document.createElement('dialog'); box.className = 'preview-test give-back'; box.setAttribute('aria-labelledby', 'gb-h'); let why = null;
+  const from = document.activeElement;
+  box.innerHTML = `<h2 id="gb-h">Give this test back?</h2><p>Someone else can then test ${esc(a.app.name)}. It won't count against you.</p>
+    <div class="pick" role="group" aria-labelledby="gb-why"><p id="gb-why"><strong>What got in the way?</strong> <span class="muted">Optional. Only Indy Vibe sees this.</span></p>
+      <div class="row">${Object.entries(BACK_WHY).map(([k, label]) => `<button type="button" class="secondary" data-why="${k}" aria-pressed="false">${label}</button>`).join('')}</div></div>
+    <div class="row give-back-acts"><button type="button" id="gb-go">Give it back</button><button type="button" class="link" id="gb-keep">Keep it</button></div>`;
+  const chips = [...box.querySelectorAll('[data-why]')];
+  chips.forEach((b) => b.onclick = () => { why = why === b.dataset.why ? null : b.dataset.why; chips.forEach((x) => x.setAttribute('aria-pressed', x.dataset.why === why)); });
+  box.onclose = () => { box.remove(); if (from?.isConnected) from.focus(); };
+  box.querySelector('#gb-keep').onclick = () => box.close();
+  box.querySelector('#gb-go').onclick = async (ev) => {
+    ev.target.disabled = true;
+    try { await api(`/api/assignments/${a.id}/release`, { method: 'POST', body: { why } }); box.close(); toast(why ? 'Given back. Thanks for telling us.' : 'Given back.'); done(); }
+    catch (e) { toast(e.message); ev.target.disabled = false; }
+  };
+  main.append(box); box.showModal();
+}
+
 // ---------- owner ----------
 const KIND_LABEL = {
   new_app: 'New apps', first_request: 'First test requests', script_flag: 'Flagged scripts', recording_sample: 'New testers\' recordings',
@@ -1806,7 +1836,7 @@ async function viewOwner() {
   const lists = [['apps', 'New apps', d.apps], ['requests', 'Test requests', d.requests], ['recordings', 'Recordings', d.recordings], ['reports', 'Reports', d.reports],
     ['appeals', 'Rating appeals', d.appeals], ['untaken', 'Tests nobody has taken', untaken], ['other', 'Other', other]];
   const total = lists.reduce((t, [, , l]) => t + l.length, 0);
-  const tabs = [...lists, ['auto', 'Approved automatically', d.auto_approved]].filter(([, , l]) => l.length).map(([k, label, l]) => [k, label, l.length]);
+  const tabs = [...lists, ['unfinished', 'Not finished', d.unfinished], ['auto', 'Approved automatically', d.auto_approved]].filter(([, , l]) => l.length).map(([k, label, l]) => [k, label, l.length]);
   const stages = Object.entries(APP_STAGES).map(([k, [, label]]) => [k, label, d.apps.filter((a) => appStage(a) === k).length]).filter(([, , n]) => n);
   const filters = (id, label, all, list) => (list.length < 2 ? '' : `<div class="filters" role="group" aria-label="${label}">${[['', 'All', all], ...list].map(([k, l, n]) => `<button type="button" data-${id}="${k}" aria-pressed="false">${l} <span class="n">${n}</span></button>`).join('')}</div>`);
   // Empty kinds collapse to one line each, so a quiet day is a short page.
@@ -1829,6 +1859,8 @@ async function viewOwner() {
     <details class="look"><summary class="small">Reject this app</summary><form class="stack" data-reject="${a.id}" novalidate>
       <div class="field"><label for="rej-${a.id}">Message</label><textarea id="rej-${a.id}" rows="5" maxlength="300" aria-describedby="rej-${a.id}-h">${esc(a.replies.reject)}</textarea><p class="hint" id="rej-${a.id}-h">Up to 300 characters. ${esc(a.builder)} gets it by email and sees it beside the app.</p></div>
       <div><button type="submit" class="danger">Reject and send</button></div></form></details></li>`).join('')}</ul>`)}
+  ${d.unfinished.length ? sec('unfinished', 'Tests people didn\'t finish, last 30 days', d.unfinished.length, `<ul class="records">${d.unfinished.map((u) => `<li class="stack record"><div><strong>${esc(u.tester)}</strong> took ${esc(u.app_name)} · ${esc(u.platform_label)} · ${fmtDate(u.updated_at)}</div>
+    <p class="small">${u.status === 'expired' ? 'Time ran out' : 'Gave it back'}, ${u.started ? 'after starting a recording' : 'without recording anything'}. ${u.back_why ? `<strong>Why: ${esc(BACK_WHY[u.back_why] || u.back_why)}</strong>` : u.status === 'expired' ? '' : '<span class="muted">They didn\'t say why.</span>'}</p></li>`).join('')}</ul>`) : ''}
   ${d.auto_approved.length ? sec('auto', 'Approved automatically, last 14 days', d.auto_approved.length, `<ul class="records">${d.auto_approved.map((a) => `<li class="stack record"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> by ${esc(a.builder)} · ${fmtDate(a.approved_at)}<br><a href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" class="small">${esc(a.link)}</a>${a.about ? `<br><span class="small muted">${esc(a.about)}</span>` : ''}${a.note ? `<br><span class="small">${esc(a.note)}</span>` : ''}</div></div>
     <div class="row"><button class="secondary" data-hold-app="${a.id}">Hold this app</button></div></li>`).join('')}</ul>`) : ''}
   ${sec('requests', 'Test requests to check', d.requests.length, `<ul class="records">${d.requests.map((r) => `<li class="stack record"><div><strong>${esc(r.app_name)}</strong> by ${esc(r.builder)} · ${fmtDate(r.created_at)}</div>

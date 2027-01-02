@@ -155,6 +155,7 @@ body.testing .beta-bar, body.testing .proto-bar, body.testing .preview-bar, body
 main > .row { margin-bottom: 16px; }
 #next-step { margin: 16px 0; } .next-step { display: flex; gap: 20px; align-items: center; } .next-step .mascot { width: 72px; flex: none; }
 .preview-test { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border: 1px solid var(--box-line); border-radius: 24px; padding: var(--pad); background: var(--card); color: var(--ink); overflow-wrap: anywhere; }
+.give-back h2 { margin-top: 0; } .give-back .pick { margin: 20px 0; } .give-back .pick p { margin: 0; } .give-back-acts { gap: 16px; }
 .preview-test::backdrop { background: rgb(22 19 15 / .55); } .preview-test .screen { margin: 16px 0; padding: 20px; border: 1px solid var(--box-line); border-radius: 16px; } .preview-test .screen.guide { border-color: var(--line); border-radius: 24px; max-width: none; } .preview-test .screen:focus { outline: none; }
 /* Chip: a choice you can press. Lime and a tick when it's on. */
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; } .filters .n { font-weight: 500; }
