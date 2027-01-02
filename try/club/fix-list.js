@@ -27,7 +27,7 @@ function fixListHtml(a) {
     ${f.full ? '' : `<div class="note"><p><strong>${f.more ? `We found ${f.more} more problem${f.more > 1 ? 's' : ''}.` : 'That\'s the only problem we found.'}</strong> ${f.more ? 'Full members see the whole list, with a prompt for each one to paste into Claude Code or Cursor. Join, and this test\'s list opens in full.' : 'Full members also get a prompt for it, to paste into Claude Code or Cursor. Join, and you get it for this test too.'}</p><p><a class="btn secondary" href="#/more">See full membership</a></p></div>`}
     ${list('What worked', f.worked)}${f.others ? `<h4>What they use now</h4><p>${esc(f.others)}</p>` : ''}
     ${f.before ? `<h4>Did your fix work?</h4><p class="small muted">The same task, compared with your test of ${fmtDate(f.before.date)}. They're different people, so small changes may mean nothing.</p>${f.before.rows.map((r) => `<p>${esc(r.goal)}</p><dl class="facts"><div><dt>Last time</dt><dd>${fixTook(r.then)}</dd></div><div><dt>This time</dt><dd>${fixTook(r.now)}</dd></div></dl>`).join('')}`
-    : f.full ? '<h4>Did your fix work?</h4><p>Once you\'ve fixed it, ask for a new test with "Use as a template" below. We\'ll compare the two here.</p>' : ''}
+    : f.full && !a.own ? '<h4>Did your fix work?</h4><p>Once you\'ve fixed it, ask for a new test with "Use as a template" below. We\'ll compare the two here.</p>' : ''}
     ${list('What this test can\'t tell you', f.cant_tell)}`);
 }
 

@@ -63,7 +63,7 @@
   };
   // Their app has had its free test and nothing else is open, so members can say they'd test it next.
   var notOpen = function (a) { var rs = db.requests.filter(function (r) { return r.app_id === a.id; }); return !a.resting && a.status === 'approved' && rs.length > 0 && !rs.some(function (r) { return r.status === 'open'; }); };
-  var appOut = function (a) { return Object.assign({ not_open: notOpen(a), listed: false, hide_same: true, on_site: false, interest: a.listed && notOpen(a) ? 2 : 0, icon: null, tagline: null, goal: null, steps: [], price: '', resting: false, tests_done: db.requests.filter(function (r) { return r.app_id === a.id; }).reduce(function (t, r) { return t + r.assignments.length; }, 0), tests_coming: db.requests.filter(function (r) { return r.app_id === a.id && r.status === 'open' && !r.first_test; }).reduce(function (t, r) { return t + Math.max(0, r.slots - r.assignments.length); }, 0), first_test: firstTest(a), fix_list: true }, a); };
+  var appOut = function (a) { return Object.assign({ own: a.mylink ? { on: a.mylink.on, task: a.mylink.task, kept: 0, fresh: 0, keep: 10 } : {}, not_open: notOpen(a), listed: false, hide_same: true, on_site: false, interest: a.listed && notOpen(a) ? 2 : 0, icon: null, tagline: null, goal: null, steps: [], price: '', resting: false, tests_done: db.requests.filter(function (r) { return r.app_id === a.id; }).reduce(function (t, r) { return t + r.assignments.length; }, 0), tests_coming: db.requests.filter(function (r) { return r.app_id === a.id && r.status === 'open' && !r.first_test; }).reduce(function (t, r) { return t + Math.max(0, r.slots - r.assignments.length); }, 0), first_test: firstTest(a), fix_list: true }, a); };
   // A test is named after the builder's own main task, as in the club's src/club.js.
   var objective = function (s) { var own = s.tasks.filter(function (x) { return !/^\s*(before you tap or click anything|when did you last)\b/i.test(x.goal); });
     return (own.filter(function (x) { return x.ask_ease; })[0] || own[0] || s.tasks[0] || {}).goal || ''; };
@@ -132,11 +132,23 @@
   var lookAt = function (m, b) { var h = ''; try { h = new URL(b.link).hostname.replace(/^www\./, '').split('.')[0]; } catch (e) { fail(400, 'The link doesn\'t look like a web address.'); }
     return { read: false, name: h.split('-').map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' '), language: null, sign_in: 'ask' }; };
 
+  var ownScript = function (task) { return { intro: '', tasks: [{ goal: 'Before you tap or click anything, look at the first screen. What is this for, and what would you do first?' }, { goal: task }],
+    final_question: 'Would you use this, stick with what you do now, or use something else? Any answer is fine. What\'s the main reason?', value_question: '' }; };
+  var ownOut = function (a) { var last = db.requests.filter(function (r) { return r.app_id === a.id; })[0]; var task = last ? objective(last.script) : a.goal || '';
+    return { app: Object.assign({ fix_list: true, entry_note: a.entry_note || null, link: a.link }, appOut(a)), blocked: db.me.plan === 'free' ? 'free' : a.status !== 'approved' ? 'checking' : a.resting ? 'resting' : null, keep: 10, script: ownScript(''),
+      suggest: { task: task, from: last ? 'test' : task ? 'app' : null }, link: a.mylink ? { token: a.mylink.token, url: '', on: a.mylink.on, task: a.mylink.task, opened: 0 } : null, tests: [] }; };
   var routes = [
     ['POST', /^\/api\/start\/look$/, lookAt],
     ['POST', /^\/api\/start\/draft$/, draft],
     ['POST', /^\/api\/start\/check-task$/, checkTask],
-    ['GET', /^\/api\/info$/, function () { return { beta: false, club_opens: '2027-04-30T00:00:00.000Z', signups: true, start: true, open_apps: true, open_categories: true, site_apps: true, paid_tests: true }; }],
+    ['GET', /^\/api\/info$/, function () { return { beta: false, club_opens: '2027-04-30T00:00:00.000Z', signups: true, start: true, open_apps: true, open_categories: true, site_apps: true, paid_tests: true, own_links: true }; }],
+    // Private test links (the club's src/own.js). Nobody outside can open one from here, so no recordings ever arrive.
+    ['GET', /^\/api\/own\/([\w-]+)$/, function (m) { return ownOut(findApp(m[1])); }],
+    ['PUT', /^\/api\/own\/([\w-]+)$/, function (m, b) { var a = findApp(m[1]); if (db.me.plan === 'free') fail(402, 'Inviting your own testers is part of full membership.', 'members_only');
+      var task = 'task' in b ? String(b.task || '').trim() : a.mylink && a.mylink.task; if (!task) fail(400, 'Give them one thing to do.', 'need_task');
+      a.mylink = { token: a.mylink ? a.mylink.token : 'practice' + a.id.replace(/\W/g, ''), task: task, on: typeof b.on === 'boolean' ? b.on : a.mylink ? a.mylink.on : true }; return ownOut(a); }],
+    ['GET', /^\/api\/go\/(\w+)$/, function (m) { var a = db.apps.filter(function (x) { return x.mylink && x.mylink.token === m[1]; })[0] || fail(404, 'This link doesn\'t work in the practice copy.');
+      return { open: a.mylink.on, mine: true, builder: db.me.first_name, app: { name: a.name, platform: a.platform, platform_label: a.platform_label, any_device: !!a.any_device, language: a.language, note: a.entry_note, link: a.link, prototype: !!a.prototype, fix_list: true, icon: null }, script: ownScript(a.mylink.task) }; }],
     // "Hear from people outside the club": the same checks as the club, kept in this page only.
     ['GET', /^\/api\/paid-tests$/, function () { return { min_price: 15, interest: db.paidTests || null }; }],
     ['PUT', /^\/api\/paid-tests$/, function (m, b) { if (!(b.testers >= 1)) fail(400, 'Choose how many testers.'); if (!(b.price >= 15)) fail(400, 'The least is \u00a315 a test.'); db.paidTests = { testers: b.testers, price: b.price }; return { min_price: 15, interest: db.paidTests }; }],

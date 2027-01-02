@@ -191,7 +191,7 @@ async function refreshMe() {
 const routes = [
   [/^#\/signin$/, viewSignIn, false], [/^#\/join$/, viewJoin, false], [/^#\/start(?:\/(add|what|test|join))?$/, viewStart, false], [/^#\/ready$/, viewReady], [/^#\/testers$/, viewTesters, false], [/^#\/tester$/, viewTester, false], [/^#\/outside$/, viewOutside], [/^#\/stop$/, viewStop, false], [/^#\/panel$/, viewPanel], [/^#\/more$/, viewMore], [/^#\/build$/, viewBuild], [/^#\/new$/, viewNewTest], [/^#\/edit$/, viewEditApp], [/^#\/request\/([\w-]+)$/, viewResults],
   [/^#\/test$/, viewQueue], [/^#\/do\/([\w-]+)$/, viewDoTest], [/^#\/credits$/, viewCredits], [/^#\/owner$/, viewOwner],
-  [/^#\/account$/, viewAccount], [/^#\/account\/you$/, viewAccountYou], [/^#\/account\/about$/, viewAccountAbout], [/^#\/account\/help$/, viewAccountHelp], [/^#\/account\/delete$/, viewAccountDelete], [/^#\/practice$/, viewPractice], [/^#\/free$/, viewFreeList], [/^#\/free\/([\w-]+)$/, viewFree],
+  [/^#\/account$/, viewAccount], [/^#\/account\/you$/, viewAccountYou], [/^#\/account\/about$/, viewAccountAbout], [/^#\/account\/help$/, viewAccountHelp], [/^#\/account\/delete$/, viewAccountDelete], [/^#\/practice$/, viewPractice], [/^#\/free$/, viewFreeList], [/^#\/own\/([\w-]+)(?:\/(setup))?$/, viewOwn], [/^#\/own\/([\w-]+)\/watch$/, viewOwnWatch], [/^#\/go\/(\w+)$/, viewGo, false], [/^#\/my-test\/([0-9a-f]+)$/, viewMyTest, false], [/^#\/free\/([\w-]+)$/, viewFree],
 ];
 let cleanup = null;
 // Phone recordings are about 100 MB a minute, so make them smaller here before uploading (public/shrink.mjs). Always gives back
@@ -231,6 +231,7 @@ async function route() {
   if (!location.hash) { const to = want.take(); if (to) { location.hash = to; return; } } // back from the sign-in link
   const hash = location.hash.split('?')[0] || '#/build';
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
+  document.body.classList.toggle('guest', GUEST.test(hash)); document.body.classList.remove('wide'); // someone with a private test link (own.js)
   if (!state.me && !routes.some(([re, , auth = true]) => !auth && re.test(hash))) {
     const asked = location.hash; // api() changes it when nobody's signed in
     try { await refreshMe(); } catch { want.set(asked); location.hash = await findTester() ? '#/tester' : '#/signin'; return; }
@@ -239,7 +240,7 @@ async function route() {
     const m = re.exec(hash);
     if (!m) continue;
     $$('[data-nav]').forEach((a) => a.toggleAttribute('aria-current', false));
-    const nav = hash.split('/')[1]; const navEl = $(`[data-nav="${{ new: 'build', edit: 'build', request: 'build', more: 'build', start: 'build', ready: 'build', do: 'test', free: 'owner', practice: 'owner', panel: 'owner', outside: 'build' }[nav] || nav}"]`);
+    const nav = hash.split('/')[1]; const navEl = $(`[data-nav="${{ new: 'build', edit: 'build', request: 'build', more: 'build', start: 'build', ready: 'build', do: 'test', free: 'owner', practice: 'owner', panel: 'owner', outside: 'build', own: 'build' }[nav] || nav}"]`);
     if (navEl) navEl.setAttribute('aria-current', 'page');
     main.innerHTML = '<p class="muted">Loading…</p>';
     try { await view(m, params); autoGrow(main); if ($('#pv-start')) $('#pv-start').onclick = () => preview.set(DEVICE_SETS[0][0], '#/test'); } catch (e) {
@@ -587,7 +588,7 @@ function giveCard(a, f, href) {
 }
 async function viewBuild() {
   const [{ apps, first_used: used }, { requests }] = await Promise.all([api('/api/apps'), api('/api/requests')]);
-  const toWatch = requests.reduce((t, r) => t + r.to_watch, 0);
+  const toWatch = requests.reduce((t, r) => t + r.to_watch, 0); const ownNew = apps.filter((a) => a.own?.fresh); const allNew = toWatch + ownNew.reduce((t, a) => t + a.own.fresh, 0);
   const free = isFree(); const live = apps.find((a) => a.status !== 'rejected');
   const easy = free && !live && !used && !!(await info).start; const clubInfo = await info; const paid = clubInfo.paid_tests; // the new onboarding writes their test for them
   const pickTest = (state.me.devices || []).length ? '#/test' : '#/ready';
@@ -627,15 +628,16 @@ async function viewBuild() {
       ? `<br>${state.balance ? `You have ${state.balance} credit${state.balance === 1 ? '' : 's'} saved. ` : ''}Founding members can spend credits on more tests.` : a.first_test?.status === 'locked' ? '<br>Test someone\'s app and yours opens for them.' : ''}</span>${free && a.first_test?.status !== 'locked' ? `<a class="btn lime" href="#/more?app=${a.id}" aria-label="Get more tests of ${esc(a.name)}">Get more tests</a>` : ''}</div>`
       : a.not_open && !a.listed ? `<div class="row spread test-row"><span class="small"><strong>Let members say they'd test ${esc(a.name)} next.</strong><br>They'd see its name, logo, one line and category, never its link.${openCats && !a.hide_same ? '' : ' People who build in the same category won\'t see it.'}</span><button type="button" class="secondary" data-list="${a.id}" aria-label="Show ${esc(a.name)} to members">Show it to members</button></div>` : '';
     const body = `${would}${tests.map((r) => testRow(r, a, '', held.length === 1 && r === held[0] ? resume('Resume testing') : '')).join('')}
-      ${!tests.length && canAsk ? `<div class="row spread test-row"><span class="small">${a.status === 'pending' && !a.goal ? 'Add test tasks, so we can check your app' : 'No tests yet'}</span><a class="btn lime" href="#/new?app=${a.id}" aria-label="Ask for a test of ${esc(a.name)}">Ask for a test</a></div>` : ''}
+      ${!tests.length && canAsk ? `<div class="row spread test-row"><span class="small">${a.status === 'pending' && !a.goal ? 'Add test tasks, so we can check your app' : 'No tests yet'}</span><a class="btn lime" href="#/new?app=${a.id}" aria-label="Ask for a ${a.own ? 'club ' : ''}test of ${esc(a.name)}">Ask for a ${a.own ? 'club ' : ''}test</a></div>` : ''}
       ${tests.length && canAsk && a.status === 'pending' ? `<div class="row ask-more"><button type="button" class="secondary" disabled aria-describedby="${id}-wait">+ Ask for another test</button><span class="small muted" id="${id}-wait">You can ask once we've finished checking your app.</span></div>`
-    : tests.length && canAsk ? `<div class="row ask-more"><a class="btn secondary" href="#/new?app=${a.id}" aria-label="Ask for another test of ${esc(a.name)}">+ Ask for another test</a>${state.me.is_owner ? '' : '<span class="small muted">Uses 1 credit for each tester</span>'}</div>` : ''}
+    : tests.length && canAsk ? `<div class="row ask-more"><a class="btn secondary" href="#/new?app=${a.id}" aria-label="Ask for another test of ${esc(a.name)}">+ Ask for another ${a.own ? 'club ' : ''}test</a>${state.me.is_owner ? '' : '<span class="small muted">Uses 1 credit for each tester</span>'}</div>` : ''}
+      ${ownRow(a)}
       ${a.resting ? `<div class="row spread test-row"><span class="small muted">New testers can't see this app. Everything is kept.</span>${held.length === 1 ? '' : resume(held.length > 1 ? held.length === 2 ? 'Resume both tests' : `Resume all ${held.length} tests` : 'Resume testing')}</div>` : ''}`.trim();
     return `<li class="app-row record${body ? '' : ' bare'}"><div class="app-head"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> ${a.resting ? '<span class="chip warn">Testing paused</span>' : a.status === 'approved' ? '' : chip(a.status)}${tagline(a)}<br><span class="small muted">${esc(a.platform_label)} · ${esc(a.category)}${a.reject_reason ? ` · ${esc(a.reject_reason)}` : ''}</span></div></div>
-      <div class="app-acts">${dead ? '' : `<a class="btn secondary compact" href="#/edit?app=${a.id}" aria-label="Edit details: ${esc(a.name)}">Edit details</a>`}${dead || a.resting ? act('Remove app', `data-rmapp="${a.id}"`, 'danger') : act('Pause testing', `data-pause="pause" data-app="${a.id}"`)}</div></div>
+      <div class="app-acts">${dead ? '' : `<a class="btn secondary compact" href="#/edit?app=${a.id}" aria-label="Edit details: ${esc(a.name)}">Edit details</a>`}${dead || a.resting ? act('Remove app', `data-rmapp="${a.id}" data-own="${a.own?.kept || ''}"`, 'danger') : act('Pause testing', `data-pause="pause" data-app="${a.id}"`)}</div></div>
       ${body}</li>`; };
   main.innerHTML = `
-  <div class="row spread"><h1>Your apps</h1><div class="row"><button class="secondary" id="add-app" ${free && (live || easy) ? 'hidden' : ''}>Add ${free ? 'your' : 'an'} app</button>${toWatch ? `<a class="btn lime" href="#/request/${requests.find((r) => r.to_watch).id}">${toWatch} new test${toWatch > 1 ? 's' : ''} to watch</a>` : ''}</div></div>
+  <div class="row spread"><h1>Your apps</h1><div class="row"><button class="secondary" id="add-app" ${free && (live || easy) ? 'hidden' : ''}>Add ${free ? 'your' : 'an'} app</button>${allNew ? `<a class="btn lime" href="${toWatch ? `#/request/${requests.find((r) => r.to_watch).id}` : `#/own/${ownNew[0].id}/watch`}">${allNew} new test${allNew > 1 ? 's' : ''} to watch</a>` : ''}</div></div>
   ${apps.map(firstTest).join('')}
   ${/* one app at a time: the closest to five, leaving out any that have asked for enough already (owner, 28 Dec 2026) */ shown.filter((a) => a.status === 'approved' && !a.resting && a.tests_done > 0 && stillNeeds(a) > 0 && !a.first_test?.held).sort((x, y) => stillNeeds(x) - stillNeeds(y)).slice(0, 1).map((a) => fiveCard(a.tests_done, a, free && a.interest ? '' : toWatch ? 'secondary' : 'lime')).join('')}
   ${free && !live ? '<p class="note ok">' + (used ? '<strong>You\'ve had your free test.</strong> You can still add an app, but more tests of it need full membership.' : clubInfo.open_apps ? '<strong>First, add your app.</strong> Another member tests it, and you can watch once you\'ve tested someone else\'s.' : '<strong>First, add your app.</strong> Then test someone else\'s, and yours gets its free test.') + '</p>' + (easy ? '<p>All we need is its name and one line on what it does. We write the test for you.</p>' : '') + '<p class="row">' + (easy ? '<a class="btn" href="#/start">Add your app</a> ' : '') + '<a class="btn secondary" href="#/test">Skip: I\'m just here to test</a> <span class="small muted">You can add an app later.</span></p>' : ''}
@@ -696,7 +698,7 @@ async function viewBuild() {
     try { await api(`/api/apps/${b.dataset.list}`, { method: 'PUT', body: { listed: true } }); toast('Members can see it now. Change this in Edit details.'); route(); } catch (e) { toast(e.message); b.disabled = false; }
   });
   $$('[data-rmapp]').forEach((b) => b.onclick = async () => {
-    if (!confirm(`Remove ${b.dataset.name}? Its tasks and description go too, and any unused credits come back to you. Recordings you already have stay. To keep everything, leave it paused instead.`)) return;
+    if (!confirm(`Remove ${b.dataset.name}? Its tasks and description go too, and any unused credits come back to you. ${b.dataset.own ? `Recordings from club testers stay, but the ${b.dataset.own} from your private link ${b.dataset.own === '1' ? 'is' : 'are'} deleted.` : 'Recordings you already have stay.'} To keep everything, leave it paused instead.`)) return;
     try { const x = await api(`/api/apps/${b.dataset.rmapp}`, { method: 'DELETE' }); toast(x.released ? `Removed. ${x.released} credit${x.released > 1 ? 's' : ''} returned.` : 'Removed.'); await refreshMe(); route(); }
     catch (e) { toast(e.message); }
   });
@@ -1320,6 +1322,14 @@ function watchHold(a) {
   };
   holdTimer = setInterval(look, 30000); document.addEventListener('visibilitychange', look);
 }
+// The taps are timed from "I'm recording", a few seconds after the video starts. Line them up from the end, and if the video
+// clearly isn't the one they tapped along to, keep only the ease ratings: a wrong timeline is worse than none.
+function alignTaps(run, ms) {
+  const marks = run.marks || []; if (!marks.length || !ms || !run.t1) return [];
+  const early = ms - (run.t1 - run.t0);
+  if (early < -30000 || early > 90000) return marks.filter((x) => x.kind === 'task_done' && x.ease).map((x) => ({ ...x, t_ms: ms }));
+  return marks.map((x) => ({ ...x, t_ms: Math.min(ms, Math.max(0, x.t_ms + Math.min(Math.max(early, 0), 15000))) }));
+}
 const goReady = (done, of) => { $('#go').disabled = done < of; $('#go-text').textContent = done < of ? `Start recording · ${done} of ${of} ready` : 'Start recording'; };
 async function viewDoTest(m, params) {
   const { assignment: a } = await api(`/api/assignments/${m[1]}`);
@@ -1414,14 +1424,6 @@ async function viewDoTest(m, params) {
     <section class="card stack"><p>Tap the button below, then choose your screen recording${onAndroid ? '' : ' from your photo library'}. While it uploads, you can answer the last few questions.</p>${uploadBox}</section>`;
     $('#back').onclick = () => { if (confirm('Go back and record again from task 1?')) go({ where: 'record', marks: [] }); }; wireUpload();
   };
-  // The taps are timed from "I'm recording", a few seconds after the video starts. Line them up from the end, and if the video
-  // clearly isn't the one they tapped along to, keep only the ease ratings: a wrong timeline is worse than none.
-  const tapMarkers = (ms) => {
-    const marks = run.marks || []; if (!marks.length || !ms || !run.t1) return [];
-    const early = ms - (run.t1 - run.t0);
-    if (early < -30000 || early > 90000) return marks.filter((x) => x.kind === 'task_done' && x.ease).map((x) => ({ ...x, t_ms: ms }));
-    return marks.map((x) => ({ ...x, t_ms: Math.min(ms, Math.max(0, x.t_ms + Math.min(Math.max(early, 0), 15000))) }));
-  };
 
   const givenBack = () => { save({}); location.hash = '#/test'; };
   const giveBack = () => giveBackDialog(a, givenBack);
@@ -1505,7 +1507,7 @@ async function viewDoTest(m, params) {
     const input = $('#file'); input.disabled = true; $('#up-state').textContent = 'Opening your video…';
     const ms = await videoDuration(original); // in free.js
     if (!input.isConnected) return; // they left meanwhile
-    checkAndSend({ recordingId: null, original, uploader: null, durationMs: ms, voiceShare: null, markers: isLaptopTest ? [] : tapMarkers(ms), blob: original, path: 'file' });
+    checkAndSend({ recordingId: null, original, uploader: null, durationMs: ms, voiceShare: null, markers: isLaptopTest ? [] : alignTaps(run, ms), blob: original, path: 'file' });
   };
 
   // --- step 2: record

@@ -225,3 +225,20 @@ input:disabled, textarea:disabled, select:disabled { background: var(--line); co
 input.short { max-width: 260px; }
 /* ChecklistItem: getting ready to record on a laptop. The start button says how many are done. */
 .setup { display: grid; gap: 8px; } .setup .check { align-items: center; min-height: 56px; padding: 10px 12px; border: 2px solid var(--control-line); border-radius: 12px; background: var(--card); font-size: .875rem; overflow-wrap: anywhere; }
+
+/* Private test links (own.js). Someone sent a link sees the logo and nothing else of the club: no menu, sign-in or beta note. */
+.guest-top { display: none; } body.guest .guest-top { display: flex; }
+body.guest #top, body.guest .beta-bar, body.guest .preview-bar { display: none; }
+body.guest main { max-width: 640px; } body.guest.wide main { max-width: 1120px; }
+.guest-h { align-items: center; margin-bottom: 16px; } .guest-h h1 { margin: 0; }
+.foot { color: var(--muted); font-size: .8125rem; margin: 24px 0 0; } .foot a { padding: 12px 0; } body.testing .foot { display: none; }
+.how { margin: 0; padding-left: 1.3em; } .how li + li { margin-top: 8px; }
+.hold { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .hold figure { margin: 0; background: var(--sunken); border-radius: 12px; padding: 14px; display: grid; justify-items: center; gap: 8px; text-align: center; } .hold figcaption { font-size: .8125rem; line-height: 1.35; }
+.linkrow { display: flex; gap: 10px; flex-wrap: wrap; } .linkrow input { flex: 1 1 260px; min-width: 0; width: auto; }
+.people { list-style: none; margin: 0; padding: 0; } .people li { display: flex; gap: 10px 16px; justify-content: space-between; align-items: center; flex-wrap: wrap; padding: 14px 0; border-top: 1px solid var(--line); } .people li:first-child { border-top: 0; padding-top: 0; } .people li:last-child { padding-bottom: 0; } .people li > span:first-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.switch { width: 100%; min-height: 64px; text-align: left; justify-content: flex-start; background: var(--card); color: var(--ink); border-color: var(--control-line); border-radius: 16px; padding: 12px 16px; font-weight: 400; } .switch > span:first-child { flex: 1; min-width: 0; line-height: 1.45; } .switch b { font-weight: 600; display: block; }
+.switch .track { flex: 0 0 52px; height: 32px; border-radius: 999px; border: 2px solid var(--control-line); background: var(--card); display: flex; align-items: center; padding: 0 3px; } .switch .track i { width: 22px; height: 22px; border-radius: 999px; background: var(--ink); } .switch[aria-checked="true"] .track { background: var(--lime); justify-content: flex-end; } .switch[aria-checked="true"] .track i { background: #16130F; }
+.col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; min-width: 0; align-content: start; } .col > .card, .col > .card + .card { margin: 0; }
+.sr-file { position: absolute; width: 1px; height: 1px; opacity: 0; } .sr-file:focus-visible + *, .file-btn:has(+ .sr-file:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; } .file-btn { cursor: pointer; }
+@media (max-width: 640px) { .full > button, .full > .btn { width: 100%; } }
+.ask-more + .test-row { padding-top: 14px; border-top: 1px solid var(--line); }
