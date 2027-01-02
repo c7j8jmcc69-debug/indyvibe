@@ -199,26 +199,28 @@ let cleanup = null;
 // If a phone runs out of memory it reloads the page, so after two tries in a row that never finished the next one skips shrinking.
 // One isn't enough: reloading the page once would then be a way round it.
 const shrinkCache = new WeakMap();
+const fullSize = new WeakMap(); // why a video is going up full size, shown to the tester and never sent to us
 async function smallerVideo(file, { bar, text, signal }) {
   if (shrinkCache.has(file)) return shrinkCache.get(file);
   const flag = { get: () => { try { return localStorage.getItem('iv-shrinking'); } catch { return null; } }, set: (v) => { try { if (v) localStorage.setItem('iv-shrinking', v); else localStorage.removeItem('iv-shrinking'); } catch { /* private browsing */ } } };
-  if (file.size < 20 * 1048576) return file;
+  return file;
   const unfinished = Number(flag.get()) || 0;
-  if (unfinished >= 2) { flag.set(null); return file; }
+  fullSize.delete(file);
+  if (unfinished >= 2) { flag.set(null); fullSize.set(file, 'the page closed twice while trying'); return file; }
   const stop = new AbortController(); signal.addEventListener('abort', () => stop.abort(), { once: true });
   const t0 = Date.now();
   text.textContent = 'Making the video smaller, so it uploads faster. Keep this page open.';
   flag.set(String(unfinished + 1));
   try {
     const { shrinkVideo } = await import('/shrink.mjs');
-    const small = await shrinkVideo(file, { signal: stop.signal, onProgress: (p) => {
+    const small = await shrinkVideo(file, { signal: stop.signal, onGiveUp: (why) => fullSize.set(file, why), onProgress: (p) => {
       if (signal.aborted) return;
       const mins = p > 0.03 ? Math.ceil(((Date.now() - t0) / p) * (1 - p) / 60000) : 0;
       bar.style.width = `${p * 100}%`; text.textContent = `Making the video smaller: ${Math.round(p * 100)}%.${mins ? ` About ${mins} minute${mins === 1 ? '' : 's'} left.` : ''} Keep this page open.`;
     } });
     if (small) shrinkCache.set(file, small);
     return small || file;
-  } catch { return file; } finally { flag.set(null); if (!signal.aborted) bar.style.width = '0%'; }
+  } catch (e) { fullSize.set(file, e?.message || 'the converter didn\'t load'); return file; } finally { flag.set(null); if (!signal.aborted) bar.style.width = '0%'; }
 }
 // While a recording isn't sent yet, leaving the page would lose it, so ask first (owner, 28 Dec 2026).
 let leaving = null; // { hash, msg }
@@ -1611,11 +1613,10 @@ async function viewDoTest(m, params) {
     if (!r.original) sound();
     main.innerHTML = `${step(2)}<h1>Check and send</h1>
     <div class="grid two" style="align-items:start"><section class="card stack">
-      ${r.original ? `<div class="stack" id="up-box"><h2 id="up-title">Uploading your video</h2><p>Answer the questions while it uploads.</p>
+      <video id="up-video" controls playsinline preload="metadata"${r.original ? ' style="max-height:320px"' : ''}></video>
+      ${r.original ? `<p><strong>Play a few seconds. Can you hear yourself?</strong> If not, the microphone was off.</p><div class="stack" id="up-box"><h2 id="up-title">Uploading your video</h2><p>Answer the questions while it uploads.</p>
         <div class="progress" aria-hidden="true"><i id="up-bar"></i></div><p class="small" id="up-state"></p>
-        <p class="row"><button type="button" id="up-again" hidden>Try again</button></p></div>
-      <details id="up-watch" hidden><summary>Watch it back</summary><video controls playsinline preload="metadata" style="margin-top:10px"></video></details>`
-    : `<video controls playsinline src="${URL.createObjectURL(r.blob)}"></video>`}
+        <p class="row"><button type="button" id="up-again" hidden>Try again</button></p></div>` : ''}
       <p class="small muted" id="up-info">${fmtTime(r.durationMs)} · ${mb(r.blob.size)}${r.voiceShare !== null ? ` · you were talking about ${Math.round(r.voiceShare * 100)}% of the time` : ''}</p>
       ${quiet ? '<p class="note bad small"><strong>The builder may not be able to hear you.</strong> We heard your voice for less than a third of the recording. You can still send it, or record again.</p>' : ''}
       ${r.durationMs < 8 * 60000 ? '<p class="note small">This is shorter than 8 minutes. Real tests are 8 to 20 minutes, so Indy Vibe checks a short one before the builder sees it.</p>' : ''}
@@ -1631,6 +1632,7 @@ async function viewDoTest(m, params) {
       <div class="row"><button type="submit" id="send" ${ready ? '' : 'disabled'}>Send to the builder</button><button type="button" class="danger" id="discard">Discard</button></div>
       <div class="progress" aria-hidden="true"><i id="send-bar"></i></div><p class="small" id="send-state" ${ready ? 'aria-live="polite"' : ''}></p>
     </form></div>`;
+    $('#up-video').src = `${URL.createObjectURL(r.blob)}#t=0.001`; // the phone's own copy, so it plays before anything is uploaded. The time makes an iPhone show the first picture, not a black box
     const exp = $('#exp'); const vq = $('#vq');
     if (vq) exp.addEventListener('change', () => { vq.hidden = !exp.value.trim(); }) ;
     if (vq) exp.addEventListener('input', () => { if (exp.value.trim().length > 1) vq.hidden = false; });
@@ -1655,6 +1657,7 @@ async function viewDoTest(m, params) {
           lock = await navigator.wakeLock?.request('screen').catch(() => null); if (gone()) { done(); return; } // a phone that locks its screen pauses the page
           const f = await smallerVideo(r.original, { bar, text: say, signal: left.signal });
           if (gone()) return;
+          const why = fullSize.get(r.original); $('#up-info').textContent = `${fmtTime(r.durationMs)} · ${mb(f.size)}${why ? `. We couldn't make this video smaller, so it's uploading full size (${why}).` : ''}`;
           say.textContent = 'Uploading. Keep this page open.';
           const { recording_id, part_size } = await api('/api/recordings', { method: 'POST', body: { assignment_id: a.id, path: 'file', mime: f.type || (/\.mov$/i.test(f.name || '') ? 'video/quicktime' : 'video/mp4') } });
           r.recordingId = recording_id;
@@ -1664,7 +1667,6 @@ async function viewDoTest(m, params) {
           await up.finish(); if (gone()) return;
           r.blob = f; done(); cleanup = null; ready = true; sound();
           $('#up-box').innerHTML = '<p class="note ok" role="status"><strong>Your video is uploaded.</strong> Finish the questions, then send it.</p>';
-          $('#up-watch video').src = URL.createObjectURL(f); $('#up-watch').hidden = false; $('#up-info').textContent = `${fmtTime(r.durationMs)} · ${mb(f.size)}`;
           $('#send').disabled = false; $('#send-state').textContent = 'Your video is uploaded, so you can send it now.'; $('#send-state').setAttribute('aria-live', 'polite');
         } catch (e) { done(); if (gone()) return; if (up) up.cancelled = true; toast(e.message); say.textContent = `The upload stopped: ${String(e.message).replace(/[.\s]+$/, '')}. Your answers are kept.`; $('#up-again').hidden = false; $('#up-box').scrollIntoView({ block: 'center' }); }
       };
