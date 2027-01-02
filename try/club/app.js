@@ -560,7 +560,8 @@ async function viewMore(_m, params) {
 // ---------- build: apps and tests ----------
 const PLATFORMS = [['web_any', 'Website on a phone or laptop'], ['web_mobile', 'Website on a phone only'], ['web_desktop', 'Website on a laptop only'], ['ios', 'iPhone app'], ['android', 'Android app'], ['proto_web_any', 'Prototype on a phone or laptop'], ['proto_web_mobile', 'Prototype on a phone only'], ['proto_web_desktop', 'Prototype on a laptop only']];
 const PROTO_HINT = 'The link that plays your prototype, from Figma, ProtoPie, Marvel, Adobe XD, Axure, UXPin or Penpot. Set it so anyone with the link can view it, with no sign-in or password.';
-const LINK_HINTS = { proto_web_any: PROTO_HINT, web_any: 'The address of your web app.', proto_web_mobile: PROTO_HINT, proto_web_desktop: PROTO_HINT, web_desktop: 'The address of your web app.', web_mobile: 'The address of your web app.',
+const WEB_HINT = 'The address of your web app. It needs to be something people can use, not a portfolio or blog.';
+const LINK_HINTS = { proto_web_any: PROTO_HINT, web_any: WEB_HINT, proto_web_mobile: PROTO_HINT, proto_web_desktop: PROTO_HINT, web_desktop: WEB_HINT, web_mobile: WEB_HINT,
   ios: 'Your TestFlight public link, or your App Store link if the app is live. If it costs money to download, use TestFlight: testers never pay.',
   android: 'Your Google Play testing link (play.google.com/apps/testing/… or /apps/internaltest/…), or your Google Play store link if the app is live. If it costs money to download, use a testing link: testers never pay. Testers record with their phone\'s own recorder until our Android app exists.' };
 const SHOW_APP_REVIEW = false; // the App Review sign-in form on the owner page: turn on when the iPhone app goes to Apple
@@ -650,7 +651,7 @@ async function viewBuild() {
         <div class="field"><label for="a-platform">What is it?</label><select id="a-platform">${PLATFORMS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
         <div class="field"><label for="a-cat">Category</label><select id="a-cat" required><option value="" selected disabled>Choose a category</option>${CATEGORIES.map((c) => `<option>${c}</option>`).join('')}</select>
           ${openCats ? state.me.is_owner ? '' : sameField('a', false) : '<p class="hint">Your apps are never tested by people who build in the same category.</p>'}</div>
-        <div class="field"><label for="a-link">Link</label><input id="a-link" type="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="yourapp.com" required><p class="hint" id="a-link-hint">The address of your web app.</p></div>
+        <div class="field"><label for="a-link">Link</label><input id="a-link" type="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="yourapp.com" required><p class="hint" id="a-link-hint">${WEB_HINT}</p></div>
       </div>
       <div id="a-look" class="start-look" aria-live="polite"></div>
       <div class="field"><label for="a-goal">Give testers one thing to do</label>
@@ -1855,6 +1856,7 @@ const KIND_LABEL = {
   failed_checks: 'Failed automatic checks', recording_spot_check: 'Spot checks (already delivered)', report: 'Reports', rating_appeal: 'Rating appeals',
   removal_review: 'Removal reviews', stuck_request: 'Stuck requests (no taker in 48 hours)', refund: 'Refunds',
   paid_while_barred: 'Paid while suspended or removed', fix_list_failed: 'Fix lists that failed', storage_high: 'Recording storage nearly full',
+  email_refused: 'Email not delivered',
 };
 // Where a new app is: with the owner, with its builder, or still in the automatic check.
 const APP_STAGES = { you: ['warn', 'Needs you'], builder: ['info', 'Waiting for its builder'], checking: ['info', 'Not checked yet'] };
@@ -1863,12 +1865,12 @@ const ownerShow = { show: '', stage: '' };
 async function viewOwner() {
   const [d, pr] = await Promise.all([api('/api/admin/queue'), api('/api/practice').catch(() => null)]);
   const kindOf = (refType, refId) => d.items.find((i) => i.ref_type === refType && i.ref_id === refId)?.kind;
-  const other = d.items.filter((i) => ['removal_review', 'refund', 'paid_while_barred', 'storage_high'].includes(i.kind));
+  const other = d.items.filter((i) => ['removal_review', 'refund', 'paid_while_barred', 'storage_high', 'email_refused'].includes(i.kind));
   const untaken = d.items.filter((i) => i.kind === 'stuck_request');
   const lists = [['apps', 'New apps', d.apps], ['requests', 'Test requests', d.requests], ['recordings', 'Recordings', d.recordings], ['reports', 'Reports', d.reports],
     ['appeals', 'Rating appeals', d.appeals], ['untaken', 'Tests nobody has taken', untaken], ['other', 'Other', other]];
   const total = lists.reduce((t, [, , l]) => t + l.length, 0);
-  const tabs = [...lists, ['unfinished', 'Not finished', d.unfinished], ['auto', 'Approved automatically', d.auto_approved]].filter(([, , l]) => l.length).map(([k, label, l]) => [k, label, l.length]);
+  const tabs = [...lists, ['unfinished', 'Not finished', d.unfinished], ['auto', 'Approved automatically', d.auto_approved], ['away', 'Turned away', d.turned_away || []]].filter(([, , l]) => l.length).map(([k, label, l]) => [k, label, l.length]);
   const stages = Object.entries(APP_STAGES).map(([k, [, label]]) => [k, label, d.apps.filter((a) => appStage(a) === k).length]).filter(([, , n]) => n);
   const filters = (id, label, all, list) => (list.length < 2 ? '' : `<div class="filters" role="group" aria-label="${label}">${[['', 'All', all], ...list].map(([k, l, n]) => `<button type="button" data-${id}="${k}" aria-pressed="false">${l} <span class="n">${n}</span></button>`).join('')}</div>`);
   // Empty kinds collapse to one line each, so a quiet day is a short page.
@@ -1895,6 +1897,8 @@ async function viewOwner() {
     <p class="small">${u.status === 'expired' ? 'Time ran out' : 'Gave it back'}, ${u.started ? 'after starting a recording' : 'without recording anything'}. ${u.back_why ? `<strong>Why: ${esc(BACK_WHY[u.back_why] || u.back_why)}</strong>` : u.status === 'expired' ? '' : '<span class="muted">They didn\'t say why.</span>'}</p></li>`).join('')}</ul>`) : ''}
   ${d.auto_approved.length ? sec('auto', 'Approved automatically, last 14 days', d.auto_approved.length, `<ul class="records">${d.auto_approved.map((a) => `<li class="stack record"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> by ${esc(a.builder)} · ${fmtDate(a.approved_at)}<br><a href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" class="small">${esc(a.link)}</a>${a.about ? `<br><span class="small muted">${esc(a.about)}</span>` : ''}${a.note ? `<br><span class="small">${esc(a.note)}</span>` : ''}</div></div>
     <div class="row"><button class="secondary" data-hold-app="${a.id}">Hold this app</button></div></li>`).join('')}</ul>`) : ''}
+  ${d.turned_away?.length ? sec('away', 'Turned away automatically, last 14 days', d.turned_away.length, `<p class="small muted">Websites to read, not something people can use. Their builders were emailed.</p><ul class="records">${d.turned_away.map((a) => `<li class="stack record"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> by ${esc(a.builder)} · ${fmtDate(a.at)}<br><a href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" class="small">${esc(a.link)}</a>${a.about ? `<br><span class="small muted">${esc(a.about)}</span>` : ''}</div></div>
+    <div class="row"><button class="secondary" data-approve="${a.id}">Approve it anyway</button></div></li>`).join('')}</ul>`) : ''}
   ${sec('requests', 'Test requests to check', d.requests.length, `<ul class="records">${d.requests.map((r) => `<li class="stack record"><div><strong>${esc(r.app_name)}</strong> by ${esc(r.builder)} · ${fmtDate(r.created_at)}</div>
     ${r.flags.length ? `<div class="note small"><strong>Flagged:</strong><ul>${r.flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></div>` : '<p class="small muted">Their first request: check the tasks are goals, with no real passwords, payments, personal details, downloads or unusual permissions.</p>'}
     <p class="small">${esc(r.script.intro)}</p><ol class="small">${(r.script.tasks || []).map((t) => `<li>${esc(t.goal)}</li>`).join('')}</ol>
@@ -1913,10 +1917,12 @@ async function viewOwner() {
     <div class="row"><button class="secondary" data-appeal-act="overturn" data-id="${a.assignment_id}">Overturn: give the credit</button><button class="secondary" data-appeal-act="keep" data-id="${a.assignment_id}">Keep the rating</button></div></li>`).join('')}</ul>`)}
   ${sec('untaken', 'Tests nobody has taken', untaken.length, `<p class="small muted">Open for 48 hours or more with no tester. Clearing one only removes it from this page: the test stays open to members.</p><ul class="records">${untaken.map((i) => `<li class="stack record"><div><strong>${esc(i.app_name || 'Removed app')}</strong>${i.builder ? ` by ${esc(i.builder)}` : ''}${i.app_platform_label ? ` · ${esc(i.app_platform_label)}` : ''}${i.asked_at ? ` · <span class="small muted">asked ${fmtDate(i.asked_at)}</span>` : ''}</div>
     <div class="row"><button class="secondary" data-match="${i.ref_id}">Match a member by hand</button><button class="link" data-done="${i.id}" aria-label="Clear ${esc(i.app_name || 'this test')} from this page">Clear from this page</button></div></li>`).join('')}</ul>`)}
-  ${sec('other', 'Other', other.length, `<ul class="records">${other.map((i) => `<li class="stack record"><div><span class="chip info">${esc(KIND_LABEL[i.kind])}</span> ${i.member_name ? `<strong>${esc(i.member_name)}</strong> <span class="small muted">${esc(i.ref_id)}</span> · ` : i.kind === 'storage_high' ? '' : `${esc(i.ref_type)} ${esc(i.ref_id)} · `}${fmtDate(i.created_at)}</div>
+  ${sec('other', 'Other', other.length, `<ul class="records">${other.map((i) => `<li class="stack record"><div><span class="chip info">${esc(KIND_LABEL[i.kind])}</span> ${i.member_name ? `<strong>${esc(i.member_name)}</strong> <span class="small muted">${esc(i.ref_id)}</span> · ` : ['storage_high', 'email_refused'].includes(i.kind) ? '' : `${esc(i.ref_type)} ${esc(i.ref_id)} · `}${fmtDate(i.created_at)}</div>
     ${i.kind === 'removal_review' ? `<p class="small muted">3 of this tester's last 5 tests were rated below 3. Warn or remove; refund the unused part of the year in Stripe unless the breach was serious.</p>
       <div class="row"><button class="secondary" data-member="${i.ref_id}" data-act="warn">Warn</button><button class="danger" data-member="${i.ref_id}" data-act="remove">Remove</button></div>`
     : i.kind === 'storage_high' ? `<p class="small muted">${esc(i.note || '')} Recordings are deleted 90 days after delivery, so space frees up on its own. To make room sooner, discard old recordings; to raise the ceiling (R2 then bills about $0.015 per GB a month), change STORAGE_CAP_BYTES in wrangler.jsonc and redeploy.</p>
+      <div class="row"><button class="link" data-done="${i.id}">Done</button></div>`
+    : i.kind === 'email_refused' ? `<p class="small" style="overflow-wrap:anywhere">${esc(i.note || '')}</p><p class="small muted">We sent it again if that could help. Check the address, or reach them another way.</p>
       <div class="row"><button class="link" data-done="${i.id}">Done</button></div>`
     : i.kind === 'paid_while_barred' ? `<p class="small muted">This member paid while suspended or removed. They're still barred and their year was extended. Reinstate them, or refund them in Stripe.</p>
       <div class="row"><button class="secondary" data-member="${i.ref_id}" data-act="reinstate">Reinstate</button><button class="link" data-done="${i.id}">Refunded in Stripe</button></div>`

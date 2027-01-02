@@ -165,7 +165,7 @@ function startFind({ s, save, go, page, pick, addSite, inside }) {
 function startAdd({ s, save, go, page, setApp }) {
   page(`<h1>${webLink(s.link || '') ? 'Add your website' : 'Add it yourself'}</h1>${s.note ? `<p class="note">${esc(s.note)}</p>` : ''}
     <form id="s-manual" novalidate><section class="card">
-      <div class="field"><label for="s-link">Link</label><input id="s-link" maxlength="500" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="yourapp.com" value="${esc(s.link || '')}" aria-describedby="s-link-h"><p class="hint" id="s-link-h">Its App Store, Google Play or TestFlight page, your website or a prototype.</p></div>
+      <div class="field"><label for="s-link">Link</label><input id="s-link" maxlength="500" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="yourapp.com" value="${esc(s.link || '')}" aria-describedby="s-link-h"><p class="hint" id="s-link-h">Its App Store, Google Play or TestFlight page, your web app or a prototype. It needs to be something people can use, not a portfolio or blog.</p></div>
       <div class="field"><label for="s-name">App name</label><input id="s-name" maxlength="80" autocomplete="off" value="${esc(s.name || '')}"></div>
       <p id="s-kind" role="status"></p>
       <div class="pick" id="s-where" role="group" aria-labelledby="s-where-h"><strong id="s-where-h">Where should people try it?</strong><div class="row">${WHERE.map(([v, l]) => `<button type="button" class="secondary" data-where="${v}" aria-pressed="${(s.where || 'any') === v}">${l}</button>`).join('')}</div><p class="hint">"Phone or laptop" gets you more testers: they use whichever they have.</p></div>
