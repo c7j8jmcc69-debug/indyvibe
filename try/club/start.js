@@ -40,36 +40,32 @@ const kindLabel = (a) => (a.platform === 'ios' ? (/^https:\/\/apps\.apple\.com/.
   : `${isProtoLink(a.link) ? 'Prototype' : 'Website'}, on a ${a.any_device ? 'phone or laptop' : a.platform === 'web_mobile' ? 'phone' : 'laptop'}${a.language ? `, in ${LANGS[a.language]}` : ''}`);
 
 // ---------- a website's language and sign-in (owner, 2 Jan 2027) ----------
-// Used here and on the members' "Add an app" form. We look at the page (src/look.js), fill in its name, say what we found and
-// ask what we can't tell. It's help, not a gate: nothing here has to be answered. x keeps the answers.
+// We look at the page (src/look.js) and fill in its name, language and whether people sign in, so nobody has to be asked (owner,
+// 2 Jan 2027). Used here and on the members' "Add an app" form. It's help, not a gate. x keeps what we found and what they changed.
 const LANGS = { ar: 'Arabic', zh: 'Chinese', cs: 'Czech', da: 'Danish', nl: 'Dutch', fi: 'Finnish', fr: 'French', de: 'German', el: 'Greek', he: 'Hebrew', hi: 'Hindi', it: 'Italian', ja: 'Japanese', ko: 'Korean', no: 'Norwegian', pl: 'Polish', pt: 'Portuguese', ro: 'Romanian', ru: 'Russian', es: 'Spanish', sv: 'Swedish', th: 'Thai', tr: 'Turkish', xx: 'another language' }; // as in src/rules.js
 const FULL_LINK = /^https:\/\/[^\s./]+(\.[^\s./]+)*\.[^\s./]{2,}(\/\S*)?$/i;
 const webLink = (v) => { const l = withHttps(v).replace(/^http:/i, 'https:'); return FULL_LINK.test(l) && !linkKind(l) && !isProtoLink(l) ? l : ''; };
-const needsNote = (x) => x.sign === 'yes' || !!(x.lang && x.english);
-const lookAnswers = (x, link) => (x?.link !== link ? {} : { ...(x.lang && !x.english ? { language: x.lang } : {}), ...(needsNote(x) && x.note?.trim() ? { entry_note: x.note.trim() } : {}) });
+const lookAt = (url) => api('/api/start/look', { method: 'POST', body: { link: url } }).catch(() => ({ name: '', language: null, sign_in: 'ask' }));
+// With an English version, testers are asked to switch to it, so the app isn't labelled as being in another language.
+const keepLook = (x, url, d) => { const lang = Object.hasOwn(LANGS, d.language || '') ? d.language : ''; const other = lang && d.english ? LANGS[lang] : '';
+  return Object.assign(x, { link: url, lang: other ? '' : lang, found: other ? '' : lang, other, sign: d.sign_in, note: other ? `It may open in ${other}. If it does, switch it to English first.` : '' }); };
+const lookAnswers = (x, link) => (x?.link !== link ? {} : { ...(x.lang ? { language: x.lang } : {}), ...(x.note?.trim() ? { entry_note: x.note.trim() } : {}) });
+const NOTE_HINT = 'Give a test login, never a real one, or another way in, such as "Continue as a guest". Leave it empty if they can sign up with made-up details. Only people who take your test see this.';
 const noteProblem = (v) => (/https?:|www\./i.test(v) ? 'Leave links out of this. Testers open your app from its own link.' : /\b(your|real|own)\s+(password|card|bank|address|phone number)/i.test(v) ? 'Give testers a test login, never anyone\'s real details.' : '');
-const pickOne = (id, q, options, on, hint = '') => `<div class="pick" role="group" aria-labelledby="${id}-h"><strong id="${id}-h">${q}</strong><div class="row">${options.map(([v, l]) => `<button type="button" class="secondary" data-${id}="${v}" aria-pressed="${on === v}">${l}</button>`).join('')}</div>${hint ? `<p class="hint">${hint}</p>` : ''}</div>`;
 const WHERE = [['any', 'Phone or laptop'], ['web_mobile', 'Phone only'], ['web_desktop', 'Laptop only']];
-function wireLook({ box, link, name, x, save = () => {} }) {
+function wireLook({ box, link, name, x, askNote = false, save = () => {} }) {
   let busy = null; let busyFor = '';
-  const asks = () => !!x.lang || x.sign !== 'no';
-  const draw = (focus) => {
+  const draw = () => {
     if (x.link !== webLink(link.value)) { box.innerHTML = ''; return; }
-    const lang = LANGS[x.lang];
-    const label = x.sign !== 'yes' ? 'How do testers switch to English?' : x.lang && x.english ? 'How do testers get in, and switch to English?' : 'How do testers get in?';
-    box.innerHTML = (lang ? pickOne('look-en', `Your website opens in ${lang}. Can people use it in English?`, [['no', 'No'], ['yes', 'Yes']], x.english ? 'yes' : 'no', x.english ? '' : 'That\'s fine. We\'ll tell testers before they take your test, and show them how to translate it.') : '')
-      + pickOne('look-sign', 'Do people have to sign in to try it?', [['no', 'No'], ['yes', 'Yes']], x.sign, x.found === 'yes' ? 'It looks like they do.' : '')
-      + (needsNote(x) ? `<div class="field"><label for="look-note">${label}</label><textarea id="look-note" rows="2" maxlength="300" autocapitalize="off" spellcheck="false" aria-describedby="look-note-h">${esc(x.note || '')}</textarea><p class="hint" id="look-note-h">${x.sign === 'yes' ? 'Give a test login, never a real one, or another way in, such as "Continue as a guest". Leave it empty if they can sign up with made-up details.' : 'Leave it empty if it switches by itself.'} Only people who take your test see this.</p></div>` : '');
-    $$('[data-look-en]', box).forEach((b) => b.onclick = () => { x.english = b.dataset.lookEn === 'yes'; save(); draw(`[data-look-en="${b.dataset.lookEn}"]`); });
-    $$('[data-look-sign]', box).forEach((b) => b.onclick = () => { x.sign = b.dataset.lookSign; save(); draw(`[data-look-sign="${b.dataset.lookSign}"]`); });
+    box.innerHTML = (x.found ? `<div class="field"><label for="look-lang">What language will testers see?</label><select id="look-lang" aria-describedby="look-lang-h"><option value="">English</option>${Object.entries(LANGS).map(([v, l]) => `<option value="${v}" ${v === x.lang ? 'selected' : ''}>${v === 'xx' ? 'Another language' : l}</option>`).join('')}</select><p class="hint" id="look-lang-h">We found this on your website. We'll tell testers, and show them how to translate it.</p></div>` : '')
+      + (askNote && (x.sign === 'yes' || x.other) ? `<div class="field"><label for="look-note">${x.sign === 'yes' ? 'It looks like people have to sign in. How do testers get in?' : 'Help testers get started (optional)'}</label><textarea id="look-note" rows="2" maxlength="300" autocapitalize="off" spellcheck="false" aria-describedby="look-note-h">${esc(x.note || '')}</textarea><p class="hint" id="look-note-h">${NOTE_HINT}</p></div>` : '');
+    const lang = $('#look-lang', box); if (lang) lang.onchange = () => { x.lang = lang.value; save(); };
     const note = $('#look-note', box); if (note) note.oninput = () => { x.note = note.value; save(); };
-    if (focus) $(focus, box)?.focus();
   };
   const run = (url) => {
     busyFor = url; box.innerHTML = '<p class="muted">Having a look at your website…</p>';
-    busy = api('/api/start/look', { method: 'POST', body: { link: url } }).catch(() => ({ name: '', language: null, sign_in: 'ask' })).then((d) => {
-      if (busyFor !== url) return; busy = null; busyFor = '';
-      Object.assign(x, { link: url, lang: LANGS[d.language] ? d.language : '', english: false, found: d.sign_in, sign: d.sign_in === 'ask' ? '' : d.sign_in, note: '' });
+    busy = lookAt(url).then((d) => {
+      if (busyFor !== url) return; busy = null; busyFor = ''; keepLook(x, url, d);
       if (!box.isConnected) return;
       if (d.name && (!name.value.trim() || name.value === x.named)) { name.value = x.named = d.name; name.dispatchEvent(new Event('input', { bubbles: true })); }
       save(); draw();
@@ -79,8 +75,8 @@ function wireLook({ box, link, name, x, save = () => {} }) {
   const check = () => { const url = webLink(link.value); if (!url || x.link === url) { busyFor = ''; busy = null; draw(); return null; } return busyFor === url ? busy : run(url); };
   link.addEventListener('change', check); link.addEventListener('input', () => { if (box.innerHTML && webLink(link.value) !== (busyFor || x.link)) box.innerHTML = ''; });
   check();
-  // Before the form goes: true if there's something new on the page they haven't seen yet.
-  return { settle: async () => { const wait = check(); if (wait) { await wait; return box.isConnected && asks(); } const n = $('#look-note', box); const bad = n && noteProblem(n.value); if (bad) fieldError(n, bad); return !!bad; } };
+  // Before the form goes: waits for the look, so a name we find counts. True if their note needs changing.
+  return { settle: async () => { await check(); const n = $('#look-note', box); const bad = n && noteProblem(n.value); if (bad) fieldError(n, bad); return !!bad; } };
 }
 
 // The test as testers will get it, from what they've got so far.
@@ -92,7 +88,7 @@ function startPayload(s) {
   const goal = startGoal(s); const login = (s.login || '').trim();
   return { name: s.app.name, platform: s.app.platform, prototype: isProtoLink(s.app.link), category: startCategory(s), link: s.app.link, tagline: (s.line || '').trim(),
     goal: login ? `${goal}${/[.!?]$/.test(goal) ? '' : '.'} If you need to sign in, use ${login}` : goal, steps: startSteps(s), price: (s.price || '').trim(), listed: s.listed !== false, ...(openCats ? { hide_same: !!s.same } : {}), ...(siteOn ? { on_site: !s.offSite && !s.same } : {}),
-    ...(s.app.any_device ? { any_device: true } : {}), ...(s.app.language ? { language: s.app.language } : {}), ...(s.app.entry_note ? { entry_note: s.app.entry_note } : {}) };
+    ...(s.app.any_device ? { any_device: true } : {}), ...(s.app.language ? { language: s.app.language } : {}), ...(s.app.platform.startsWith('web_') && s.entry?.trim() ? { entry_note: s.entry.trim() } : {}) };
 }
 
 async function viewStart(m, params) {
@@ -108,11 +104,23 @@ async function viewStart(m, params) {
   const page = (html) => { main.innerHTML = `<div class="start">${inside ? '' : '<p class="start-brand"><img src="favicon.svg" alt="" width="28" height="28"> Indy Vibe</p>'}
     <div class="start-steps"><span class="small muted"><strong>Step ${at} of ${inside ? 3 : 4}</strong></span><div class="task-dots" aria-hidden="true">${(inside ? [1, 2, 3] : [1, 2, 3, 4]).map((k) => `<i class="${k <= at ? 'on' : ''}"></i>`).join('')}</div></div>${html}</div>`; };
   const setApp = (app) => { // a different app starts a new test
-    if (s.app?.name !== app.name || s.app?.link !== app.link) for (const k of ['line', 'ideas', 'idea', 'task', 'plain', 'guess', 'steps', 'price', 'cat', 'login', 'lineFor']) delete s[k];
+    if (s.app?.link !== app.link) for (const k of ['line', 'entry']) delete s[k]; // a new name keeps their line
+    if (s.app?.name !== app.name || s.app?.link !== app.link) for (const k of ['ideas', 'idea', 'task', 'plain', 'guess', 'steps', 'price', 'cat', 'login', 'lineFor']) delete s[k];
     s.app = app; delete s.note; };
   const pick = (a) => {
     if (a.paid) { s.name = a.name; s.link = ''; s.note = `${a.name} costs money to download, and testers never pay. Paste a TestFlight link instead.`; go('add'); return; }
     setApp({ name: a.name, link: a.link, platform: 'ios', category: GENRES[a.genre] || '', icon: goodIcon(a.icon) }); s.manual = false;
+    go('what');
+  };
+  // A web address is all we need: we read the rest from the page. Only asks for a name if the page doesn't give one.
+  const addSite = async (q) => {
+    const url = webLink(q); s.link = q; s.name = ''; delete s.note; delete s.q;
+    if (!url) { go('add'); return; }
+    page('<section class="card start-wait" role="status"><img class="mascot" src="indy-sniffing.webp" width="480" height="341" alt=""><h1>Having a look at your website…</h1><p class="muted">This takes a few seconds.</p></section>');
+    const wait = $('.start-wait'); const d = await lookAt(url); if (!wait.isConnected) return;
+    s.link = url; keepLook(s.look = {}, url, d); delete s.where;
+    if (!d.name) { s.note = 'We couldn\'t find your app\'s name on its website, so please add it.'; go('add'); return; }
+    s.name = s.look.named = d.name; setApp({ name: d.name, link: url, platform: 'web_mobile', any_device: true, category: '', icon: null, ...lookAnswers(s.look, url) }); s.entry = s.look.note; s.manual = false;
     go('what');
   };
   // Arriving from our website, with the app already chosen or its name typed.
@@ -120,7 +128,7 @@ async function viewStart(m, params) {
     const q = (params.get('q') || '').trim().slice(0, 200); const link = params.get('link') || '';
     history.replaceState(null, '', '#/start');
     if (STORE_LINK.test(link) && params.get('name')) { pick({ name: params.get('name').slice(0, 80), link, genre: params.get('genre'), icon: params.get('icon'), paid: params.get('paid') === '1' }); return; }
-    if (params.get('add') || looksLikeLink(q)) { if (looksLikeLink(q)) { s.link = q; s.name = ''; } else { s.name = q; s.link = ''; } if (params.get('down')) s.note = NO_SEARCH; else delete s.note; go('add'); return; }
+    if (params.get('add') || looksLikeLink(q)) { if (looksLikeLink(q)) { await addSite(q); return; } s.name = q; s.link = ''; if (params.get('down')) s.note = NO_SEARCH; else delete s.note; go('add'); return; }
     s.q = q;
   }
   // Someone opening a later step without the earlier ones starts at the first one they're missing.
@@ -128,19 +136,19 @@ async function viewStart(m, params) {
   if (['test', 'join'].includes(step) && !s.ideas) { location.replace('#/start/what'); return; }
   if (step === 'join' && (inside || !startCategory(s))) { location.replace('#/start/test'); return; }
   window.scrollTo(0, 0);
-  await { find: startFind, add: startAdd, what: startWhat, test: startTest, join: startJoin }[step]({ s, save, go, page, pick, setApp, inside, key: i.bot_key });
+  await { find: startFind, add: startAdd, what: startWhat, test: startTest, join: startJoin }[step]({ s, save, go, page, pick, addSite, setApp, inside, key: i.bot_key });
 }
 
-function startFind({ s, save, go, page, pick, inside }) {
+function startFind({ s, save, go, page, pick, addSite, inside }) {
   page(`<h1>Which app do you want tested?</h1>
-    <form id="s-find" novalidate><label for="s-q">App name or web address</label><div class="start-search"><input id="s-q" maxlength="200" value="${esc(s.q || '')}" autocomplete="off" spellcheck="false"><button type="submit">Find it</button></div></form>
+    <form id="s-find" novalidate><label for="s-q">App name or web address</label><div class="start-search"><input id="s-q" maxlength="200" value="${esc(s.q || (s.app?.platform.startsWith('web_') ? s.app.link : ''))}" autocomplete="off" spellcheck="false"><button type="submit">Find it</button></div></form>
     <div id="s-found" role="status"></div>
     <div class="row"><span>Android app, or not there?</span><button type="button" class="secondary" id="s-add">Add it yourself</button></div>
     ${inside ? '' : '<p class="small muted">Already a member? <a href="#/signin">Sign in</a>. Just here to test? <a href="#/join">Join free</a>.</p>'}`);
   const box = $('#s-found');
   const find = async () => {
     const q = $('#s-q').value.trim(); if (!q) { fieldError($('#s-q'), 'Type your app\'s name or web address first.'); return; }
-    if (looksLikeLink(q)) { s.link = q; s.name = ''; delete s.note; go('add'); return; }
+    if (looksLikeLink(q)) { addSite(q); return; }
     s.q = q; save(); box.innerHTML = '<p class="muted">Searching the App Store…</p>';
     let apps = null; try { apps = await searchStore(q); } catch { /* offline, or a blocker stopped it: they add it themselves */ }
     if (!box.isConnected || s.q !== q) return;
@@ -150,7 +158,7 @@ function startFind({ s, save, go, page, pick, inside }) {
     $$('[data-pick]', box).forEach((b) => b.onclick = () => pick(apps[b.dataset.pick]));
   };
   $('#s-find').onsubmit = (ev) => { ev.preventDefault(); find(); };
-  $('#s-add').onclick = () => { const q = $('#s-q').value.trim(); if (q && !looksLikeLink(q)) { s.name = q; s.link = ''; } delete s.note; go('add'); };
+  $('#s-add').onclick = () => { const q = $('#s-q').value.trim(); if (looksLikeLink(q)) { addSite(q); return; } if (q) { s.name = q; s.link = ''; } delete s.note; go('add'); };
   if (s.q) find();
 }
 
@@ -170,14 +178,14 @@ function startAdd({ s, save, go, page, setApp }) {
   const look = wireLook({ box: $('#s-look'), link: $('#s-link'), name: $('#s-name'), x: s.look ||= {}, save });
   $('#s-manual').onsubmit = async (ev) => {
     ev.preventDefault(); const b = $('#s-manual [type=submit]'); if (b.disabled) return;
-    b.disabled = true; const more = await look.settle(); if (!b.isConnected) return; b.disabled = false;
+    b.disabled = true; await look.settle(); if (!b.isConnected) return; b.disabled = false;
     const name = $('#s-name').value.trim(); const link = withHttps($('#s-link').value).replace(/^http:/i, 'https:');
     [$('#s-name'), $('#s-link')].forEach(clearError);
     if (!FULL_LINK.test(link)) fieldError($('#s-link'), 'Add a link to your app, such as yourapp.com.');
     if (!name) fieldError($('#s-name'), 'Give your app a name.');
-    if ($('.err') || more) return; // more: what we found has only just appeared, so they see it first
+    if ($('.err')) return;
     const where = s.where || 'any'; const store = kind();
-    setApp({ name, link, platform: store || (where === 'any' ? 'web_mobile' : where), category: '', icon: null, ...(!store && where === 'any' ? { any_device: true } : {}), ...lookAnswers(s.look, link) }); s.manual = true; go('what');
+    setApp({ name, link, platform: store || (where === 'any' ? 'web_mobile' : where), category: '', icon: null, ...(!store && where === 'any' ? { any_device: true } : {}), ...lookAnswers(s.look, link) }); if (!store && s.entry === undefined && s.look.link === link) s.entry = s.look.note; s.manual = true; go('what');
   };
   if (s.linkErr) { fieldError($('#s-link'), s.linkErr); delete s.linkErr; }
 }
@@ -191,7 +199,7 @@ function startWhat({ s, save, go, page, inside, key }) {
       <div class="row start-go"><button type="submit">Write my test</button><button type="button" class="link" id="s-back">Back</button></div></form>`);
   const pass = botCheck($('#s-what'), 'start', inside ? null : key, true);
   if (!inside && key) $('#s-what').insertAdjacentHTML('beforeend', '<p class="small muted">Our AI writes the test, and Cloudflare checks that you\'re a person, not a bot. <a href="../privacy.html#bot-check">How it works</a></p>');
-  $('#s-change').onclick = () => go('find'); $('#s-back').onclick = () => go(s.manual ? 'add' : 'find');
+  $('#s-change').onclick = () => go(s.app.platform.startsWith('web_') ? 'add' : 'find'); $('#s-back').onclick = () => go(s.manual ? 'add' : 'find');
   $('#s-line').oninput = () => { s.line = $('#s-line').value; save(); };
   $('#s-what').onsubmit = async (ev) => {
     ev.preventDefault(); const b = $('#s-what [type=submit]'); if (b.disabled) return;
@@ -218,7 +226,7 @@ function startTest(ctx, editing = false, focus = '') {
   const { s, save, go, page, inside, key } = ctx; s.steps ||= []; const name = s.app.name; const goal = startGoal(s);
   const script = freeScript(name, goal, [], s.price || ''); const n = s.steps.length; const cat = startCategory(s);
   const li = (num, title, html, cls = '') => `<li class="${cls}"><span class="num${num ? '' : ' none'}" aria-hidden="true">${num || ''}</span><div>${title ? `<span class="small muted"><strong>${title}</strong></span>` : ''}${html}</div></li>`;
-  page(`<div><h1>Here's your first test</h1><p>We wrote it for you. Someone who's never seen ${esc(name)} will follow this script, saying what they think out loud. You get the video.</p></div>
+  page(`<div><h1>Here's your first test</h1><p>We wrote it for you. Someone who's never seen ${esc(name)} will follow this script, saying what they think out loud. You get the video.</p>${s.app.language ? `<p class="note start-lang"><span class="grow">Your website opens in ${LANGS[s.app.language]}. We'll tell testers before they start, and show them how to translate it.</span><button type="button" class="link" id="s-lang" aria-label="Change the language">Change</button></p>` : s.look?.other && s.look.link === s.app.link && s.entry === s.look.note ? `<p class="note start-lang">Your website opens in ${s.look.other} and has an English version, so we've added a note asking testers to switch. It's near the end of this page.</p>` : ''}</div>
     <section class="card start-script" aria-labelledby="s-script"><div class="row spread"><h2 id="s-script">The whole script</h2><button type="button" class="secondary" id="preview-test">Preview the test</button></div><ol>
       ${li('', 'To set the scene', `<p>${esc(script.intro)}</p>`)}${li(1, 'First look', `<p>${esc(script.tasks[0].goal)}</p>`)}${li(2, 'Their last time', `<p>${esc(script.tasks[1].goal)}</p>`)}
       ${li(3, '', `<span class="small"><strong>${s.plain && s.task == null ? 'The main job' : 'The main job, written for your app'}</strong></span>${editing ? `<form id="s-edit" class="stack" novalidate><textarea id="s-goal" rows="3" maxlength="${START_GOAL_MAX}" aria-label="The main job" aria-describedby="s-goal-h">${esc(goal)}</textarea>
@@ -236,7 +244,7 @@ function startTest(ctx, editing = false, focus = '') {
       <div class="field"><label for="s-cat">Category</label><select id="s-cat" aria-describedby="s-cat-h">${cat ? '' : '<option value="" selected disabled>Choose a category</option>'}${CATEGORIES.map((c) => `<option ${c === cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <p class="hint" id="s-cat-h">${s.cat ? '' : cat ? 'We picked this for you. ' : 'We couldn\'t tell from your line, so please choose one. '}${openCats ? '' : 'People who build in the same category never test your app.'}</p>${openCats ? sameField('s', !!s.same) : ''}</div>
       ${listedField('s', s.listed !== false)}${siteField('s', !!s.offSite, !!s.same)}
-      ${/* a website's sign-in is asked for with its link */ s.app.platform.startsWith('web_') && !s.login ? '' : `<details ${s.login ? 'open' : ''}><summary><strong>Does it need a login?</strong></summary><div class="field"><label for="s-login">A test login, never a real one</label><input id="s-login" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="test@example.com / a made-up password" value="${esc(s.login || '')}"><p class="hint">Testers see it with the main job.</p></div></details>`}</section>
+      ${s.app.platform.startsWith('web_') ? `<details ${s.entry || s.look?.sign === 'yes' ? 'open' : ''}><summary><strong>Help testers get started (optional)</strong></summary><div class="field"><label for="s-entry">${s.look?.sign === 'yes' ? 'It looks like people have to sign in. How do testers get in?' : 'Is there anything they need to get in?'}</label><textarea id="s-entry" rows="2" maxlength="300" autocapitalize="off" spellcheck="false" aria-describedby="s-entry-h">${esc(s.entry || '')}</textarea><p class="hint" id="s-entry-h">${NOTE_HINT}</p></div></details>` : `<details ${s.login ? 'open' : ''}><summary><strong>Does it need a login?</strong></summary><div class="field"><label for="s-login">A test login, never a real one</label><input id="s-login" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="test@example.com / a made-up password" value="${esc(s.login || '')}"><p class="hint">Testers see it with the main job.</p></div></details>`}</section>
       <div id="s-warn" aria-live="polite"></div>
       <div class="row start-go"><button type="submit">Use this test</button><button type="button" class="link" id="s-back">Back</button></div></form>`);
   autoGrow(main);
@@ -254,9 +262,11 @@ function startTest(ctx, editing = false, focus = '') {
   if ($('#s-same')) $('#s-same').onchange = () => { s.same = $('#s-same').checked; save(); };
   wireSite('s', (off) => { s.offSite = off; save(); });
   $('#s-listed').onchange = () => { s.listed = $('#s-listed').checked; save(); };
+  if ($('#s-lang')) $('#s-lang').onclick = () => go('add');
+  if ($('#s-entry')) $('#s-entry').oninput = () => { s.entry = $('#s-entry').value; save(); };
   if ($('#s-login')) $('#s-login').oninput = () => { s.login = $('#s-login').value; save(); };
   // Screen by screen, as testers get it: with the added steps, the price and any test login as they stand now.
-  $('#preview-test').onclick = () => previewTest({ name, about: `${kindLabel(s.app)} · about 15 minutes`, link: s.app.link, note: s.app.entry_note, script: freeScript(name, startPayload(s).goal, startSteps(s), s.price || '') });
+  $('#preview-test').onclick = () => previewTest({ name, about: `${kindLabel(s.app)} · about 15 minutes`, link: s.app.link, note: startPayload(s).entry_note, script: freeScript(name, startPayload(s).goal, startSteps(s), s.price || '') });
   $('#s-back').onclick = () => go('what');
   if (editing) {
     const input = $('#s-goal'); const pass = botCheck($('#s-edit'), 'start', inside ? null : key, true); const settled = new Set([goal]);
@@ -277,6 +287,7 @@ function startTest(ctx, editing = false, focus = '') {
   }
   $('#s-use').onsubmit = async (ev) => {
     ev.preventDefault(); if (!startCategory(s)) { fieldError($('#s-cat'), openCats ? 'Choose a category.' : 'Choose a category: it decides who tests your app.'); return; }
+    const bad = $('#s-entry') && noteProblem($('#s-entry').value); if (bad) { fieldError($('#s-entry'), bad); return; }
     s.steps = startSteps(s); save(); if (!inside) { go('join'); return; }
     const b = $('#s-use [type=submit]'); b.disabled = true; await startFinish(s).catch((e) => formError($('#s-use'), e.message)); b.disabled = false;
   };

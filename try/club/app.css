@@ -209,6 +209,7 @@ input:disabled, textarea:disabled, select:disabled { background: var(--line); co
 .start-search { display: flex; gap: 10px; } .start-search input { flex: 1; min-width: 0; } .start-search button { flex: none; }
 .start-found { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .start-found button { width: 100%; text-align: left; background: var(--card); color: var(--ink); border: 1px solid var(--box-line); border-radius: 12px; padding: 12px 14px; gap: 14px; font-weight: 400; } .start-found button:hover { border-color: var(--ink); }
+.start-lang { display: flex; gap: 14px; align-items: center; margin: 16px 0 0; }
 .start-app { display: flex; gap: 14px; align-items: center; padding: 14px 16px; }
 .start-eg { overflow: hidden; border-radius: 12px; } .start-eg .run { display: flex; width: max-content; animation: drift 60s linear infinite; } .start-eg:hover .run, .start-eg:focus .run, .start-eg:active .run { animation-play-state: paused; }
 .start-eg ul { list-style: none; display: flex; gap: 12px; margin: 0; padding: 0 12px 0 0; } .start-eg li { width: 236px; border-radius: 12px; padding: 16px; color: #16130F; font-weight: 500; }

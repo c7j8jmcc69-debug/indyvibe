@@ -672,8 +672,9 @@ async function viewBuild() {
   $('#a-cat').onchange = example; example();
   $('#a-link').onblur = () => { $('#a-link').value = withHttps($('#a-link').value); };
   const aWeb = () => $('#a-platform').value.startsWith('web_'); const aLook = {}; // only websites are looked at
-  const look = wireLook({ box: $('#a-look'), link: $('#a-link'), name: $('#a-name'), x: aLook });
-  $('#a-platform').onchange = (e) => { $('#a-link-hint').textContent = LINK_HINTS[e.target.value]; $('#a-look').hidden = !aWeb(); $('#a-login-h').hidden = aWeb(); };
+  const loginHint = () => { $('#a-login-h').hidden = aWeb() && aLook.sign === 'yes'; }; // then it has a box of its own
+  const look = wireLook({ box: $('#a-look'), link: $('#a-link'), name: $('#a-name'), x: aLook, askNote: true, save: loginHint }); loginHint();
+  $('#a-platform').onchange = (e) => { $('#a-link-hint').textContent = LINK_HINTS[e.target.value]; $('#a-look').hidden = !aWeb(); loginHint(); };
   // The form has a card of its own, so it never runs into the list. While it's open the list gets a heading, or goes if it's empty.
   const adding = (on) => { $('#add-card').hidden = !on; $('#add-app').hidden = on; const list = $('#app-list'); if (list) { $('#list-h').hidden = !on; list.hidden = on && !apps.length && !removed.length; } };
   if (free && !live && !easy) adding(true);
@@ -1440,7 +1441,7 @@ async function viewDoTest(m, params) {
     main.innerHTML = `<p><a href="#/test">← Tests</a></p>${step(0)}
     <h1>${esc(a.app.name)}</h1><p class="muted">${esc(a.app.platform_label)} · about ${a.minutes} minutes</p><p><strong>${dueLine(a)}.</strong> After that, someone else can take it.</p>
     ${proto ? '<p class="note"><strong>This is a prototype, not a finished app.</strong> Some buttons won\'t do anything. When that happens, say what you expected, then carry on.</p>' : ''}
-    ${a.app.language || a.app.note ? '<div class="brief-notes">' : ''}${a.app.language ? `<div class="note"><strong>It's in ${esc(a.app.language)}.</strong> ${proto ? 'If you don\'t read it, go by the layout and pictures, and say what you think each part does.' : `If you don't read it, your browser can translate it. ${isLaptopTest ? 'In Chrome or Edge, right-click the page and choose Translate.' : onAndroid ? 'In Chrome, tap the three dots, then Translate.' : 'In Safari, tap the button beside the web address, then Translate.'} Translations can be clumsy, so say when it's the words that stop you.`}</div>` : ''}${builderNote(a.app.note)}${a.app.language || a.app.note ? '</div>' : ''}
+    ${a.app.language || a.app.note ? '<div class="brief-notes">' : ''}${a.app.language ? `<div class="note"><strong>It's in ${esc(a.app.language)}.</strong> ${proto ? 'If you don\'t read it, go by the layout and pictures, and say what you think each part does.' : `If you don't read it, look for a language button first. If there isn't one, your browser can translate it. ${isLaptopTest ? 'In Chrome or Edge, right-click the page and choose Translate.' : onAndroid ? 'In Chrome, tap the three dots, then Translate.' : 'In Safari, tap the button beside the web address, then Translate.'} Translations can be clumsy, so say when it's the words that stop you.`}</div>` : ''}${builderNote(a.app.note)}${a.app.language || a.app.note ? '</div>' : ''}
     <div class="grid two" style="align-items:start">
     <section class="card stack"><h2>The situation</h2><p>${esc(a.script.intro)}</p>
       <details><summary>See ${tasks.length === 1 ? 'the task' : `all ${tasks.length} tasks`}</summary><ol>${tasks.map((t) => `<li>${esc(t.goal)}</li>`).join('')}</ol></details>
