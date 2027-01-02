@@ -9,12 +9,12 @@ const main = $('#main');
 const state = { me: null, balance: 0, tester: null }; // tester: signed in on the paid testers' side (tester.js)
 const fmtTime = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const fmtDate = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-// The deadline that applies now. A test that isn't started within 48 hours goes back on the list (src/cron.js), and for a phone
-// test the club only knows it's started when the file arrives (owner, 31 Dec 2026).
+// The deadline that applies now. A test that isn't started within an hour goes back on the list (START_WITHIN, src/club.js). A phone
+// test has started once they press "Start the test"; they then have a day to upload it.
 // A website for either device is tested on the one they're using now.
 const onLaptop = (app) => app.platform === 'web_desktop' || (!!app.any_device && !HANDHELD);
 const dueLine = (a) => (a.status !== 'claimed' || a.start_by >= a.submit_by ? `Send it by ${fmtDate(a.submit_by)}`
-  : onLaptop(a.app) ? `Start recording by ${fmtDate(a.start_by)} and send it by ${fmtDate(a.submit_by)}` : `Upload your recording by ${fmtDate(a.start_by)}`);
+  : onLaptop(a.app) ? `Start recording by ${fmtDate(a.start_by)} and send it by ${fmtDate(a.submit_by)}` : new Date(a.start_by) - new Date(a.claimed_at) < 2 * 3600000 ? `Start by ${fmtDate(a.start_by)}` : `Upload your recording by ${fmtDate(a.start_by)}`);
 const mb = (b) => `${(b / 1048576).toFixed(1)} MB`;
 // What this device is, in a word, for the builder's results. Never a model or a version.
 function deviceKind() {
@@ -1103,7 +1103,7 @@ function easeAcross(tasks, ready) {
 function resultCard(a, tasks, script, r1, folded = false) { // r1: a free first test the owner replaces if it's poor
   if (!a.recording || !['delivered', 'rated'].includes(a.status)) {
     return `<section class="card"><div class="row spread"><h2>${esc(a.tester_name)}</h2>${chip(a.status)}</div>
-      <p class="muted small">Took the test ${fmtDate(a.claimed_at)}. ${a.status === 'in_review' ? 'Indy Vibe is giving the recording a quick check before you see it.' : ['released', 'discarded', 'expired'].includes(a.status) ? 'They gave it back, so it\'s open for someone else.' : 'They have 5 days to send it.'}</p></section>`;
+      <p class="muted small">Took the test ${fmtDate(a.claimed_at)}. ${a.status === 'in_review' ? 'Indy Vibe is giving the recording a quick check before you see it.' : ['released', 'discarded', 'expired'].includes(a.status) ? 'They gave it back, so it\'s open for someone else.' : a.status === 'claimed' ? 'If they don\'t start or send it in time, it goes back on the list.' : 'They\'ve started recording.'}</p></section>`;
   }
   const rec = a.recording; const mk = rec.markers;
   const stuck = mk.filter((x) => x.kind === 'stuck');
@@ -1262,7 +1262,7 @@ async function viewQueue() {
   main.innerHTML = `
   ${state.me.is_owner ? '<p class="note">Your own apps aren\'t listed here. <button class="link" id="pv-start">View as a free tester</button> to see what others see.</p>' : ''}
   <h1>Test an app, earn a credit</h1>
-  <p class="muted">Each test takes 8 to 20 minutes. Think out loud the whole time. If the builder rates it 3 stars or more, you earn 1 credit to spend on a test of your own app.${isFree() ? (await info).open_apps ? ' <strong>If you add an app, your first one also lets you watch its free test.</strong> Spending credits needs full membership; until then we keep them for you.' : ' <strong>If you add an app, your first one also opens its free test.</strong> Spending credits needs full membership; until then we keep them for you.' : ''}</p>
+  <p class="muted">Each test takes 8 to 20 minutes, and you have an hour to start once you take it. Think out loud the whole time. If the builder rates it 3 stars or more, you earn 1 credit to spend on a test of your own app.${isFree() ? (await info).open_apps ? ' <strong>If you add an app, your first one also lets you watch its free test.</strong> Spending credits needs full membership; until then we keep them for you.' : ' <strong>If you add an app, your first one also opens its free test.</strong> Spending credits needs full membership; until then we keep them for you.' : ''}</p>
   ${cur ? `<section class="card"><h2>Your test in progress</h2><div class="with-icon" style="margin:12px 0">${appIcon(cur.app)}<p style="margin:0"><strong>${esc(cur.app.name)}</strong><br>${dueLine(cur)}</p></div>
     <div class="row">${onLaptop(cur.app) ? `<a class="btn" href="#/do/${cur.id}">Carry on</a>` : `<a class="btn" href="#/do/${cur.id}">Details and file upload</a>`}<button class="link" id="giveback">Give it back</button></div></section>` : ''}
   ${cur || lap.items.length || ph.items.length || an.items.length ? '' : '<div style="text-align:center"><img class="mascot" src="jlo-box.webp" width="400" height="342" alt="" style="width:170px"></div>'}
@@ -1274,7 +1274,7 @@ async function viewQueue() {
   wireClub(more);
   $$('[data-report-app]').forEach((b) => b.onclick = () => reportDialog('request', b.dataset.reportApp));
   $$('[data-claim]').forEach((b) => b.onclick = async () => {
-    try { const { assignment } = await api(`/api/queue/${b.dataset.claim}/claim`, { method: 'POST' }); location.hash = `#/do/${assignment.id}`; } catch (e) { toast(e.message); route(); }
+    try { const { assignment } = await api(`/api/queue/${b.dataset.claim}/claim`, { method: 'POST', body: { starts: true } }); location.hash = `#/do/${assignment.id}`; } catch (e) { toast(e.message); route(); }
   });
   if (cur) $('#giveback').onclick = () => giveBackDialog(cur, route);
   if (tests.length) $('#mine').innerHTML = `<ul class="records">${tests.map((t) => { const seen = seenBy(t); const body = `${t.rating && t.rating.stars < 3 ? (t.rating.appeal_status ? `<p class="small muted">${{ open: 'Your appeal is with Indy Vibe (we reply within 5 working days).', upheld: 'Your appeal was upheld: credit added.', declined: 'Your appeal was looked at, and the rating stands.', withdrawn: 'Your appeal closed when you deleted the recording, so the rating stands.' }[t.rating.appeal_status]}</p>`
@@ -1498,7 +1498,10 @@ async function viewDoTest(m, params) {
     }
     $('#go') && ($('#go').onclick = record);
     if (isLaptopTest) wireUpload();
-    $$('[data-start]').forEach((b) => b.onclick = () => go({ where: 'record' }));
+    $$('[data-start]').forEach((b) => b.onclick = async () => { // tells the club they've started, so it isn't taken back while they record
+      b.disabled = true;
+      try { Object.assign(a, (await api(`/api/assignments/${a.id}/start`, { method: 'POST' })).assignment); go({ where: 'record' }); } catch (e) { b.disabled = false; toast(e.message); if (e.code === 'gone_back') location.hash = '#/test'; }
+    });
   };
 
   // --- file upload path
@@ -1521,7 +1524,9 @@ async function viewDoTest(m, params) {
       const surface = await rec.capture();
       if (surface === 'monitor') toast('You shared your whole screen. Anything on it will be recorded.');
     } catch (e) { toast(e.name === 'NotAllowedError' ? 'Recording didn\'t start: sharing or the microphone was not allowed.' : e.message); return; }
-    const { recording_id, part_size } = await api('/api/recordings', { method: 'POST', body: { assignment_id: a.id, path: 'browser', mime: rec.mime || 'video/webm' } });
+    let made; // if it can't start, such as when someone else now has the test, stop sharing their window
+    try { made = await api('/api/recordings', { method: 'POST', body: { assignment_id: a.id, path: 'browser', mime: rec.mime || 'video/webm' } }); } catch (e) { await rec.stop().catch(() => {}); toast(e.message); if (e.code === 'gone_back') location.hash = '#/test'; return; }
+    const { recording_id, part_size } = made;
     window.scrollTo(0, 0);
     const uploader = new IV.PartUploader(recording_id, part_size, (sent) => { const s = $('#sent'); if (s) s.textContent = mb(sent); });
     rec.start(uploader);
