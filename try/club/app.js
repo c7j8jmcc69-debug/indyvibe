@@ -11,8 +11,10 @@ const fmtTime = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `
 const fmtDate = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 // The deadline that applies now. A test that isn't started within 48 hours goes back on the list (src/cron.js), and for a phone
 // test the club only knows it's started when the file arrives (owner, 31 Dec 2026).
+// A website for either device is tested on the one they're using now.
+const onLaptop = (app) => app.platform === 'web_desktop' || (!!app.any_device && !HANDHELD);
 const dueLine = (a) => (a.status !== 'claimed' || a.start_by >= a.submit_by ? `Send it by ${fmtDate(a.submit_by)}`
-  : a.app.platform === 'web_desktop' ? `Start recording by ${fmtDate(a.start_by)} and send it by ${fmtDate(a.submit_by)}` : `Upload your recording by ${fmtDate(a.start_by)}`);
+  : onLaptop(a.app) ? `Start recording by ${fmtDate(a.start_by)} and send it by ${fmtDate(a.submit_by)}` : `Upload your recording by ${fmtDate(a.start_by)}`);
 const mb = (b) => `${(b / 1048576).toFixed(1)} MB`;
 // "iPhone18,2" or a full user-agent string mean nothing to a builder: show the device or browser by name.
 function deviceLabel(info) {
@@ -548,9 +550,9 @@ async function viewMore(_m, params) {
 }
 
 // ---------- build: apps and tests ----------
-const PLATFORMS = [['web_desktop', 'Website on a laptop'], ['web_mobile', 'Website on a phone'], ['ios', 'iPhone app'], ['android', 'Android app'], ['proto_web_mobile', 'Prototype on a phone'], ['proto_web_desktop', 'Prototype on a laptop']];
+const PLATFORMS = [['web_any', 'Website on a phone or laptop'], ['web_mobile', 'Website on a phone only'], ['web_desktop', 'Website on a laptop only'], ['ios', 'iPhone app'], ['android', 'Android app'], ['proto_web_any', 'Prototype on a phone or laptop'], ['proto_web_mobile', 'Prototype on a phone only'], ['proto_web_desktop', 'Prototype on a laptop only']];
 const PROTO_HINT = 'The link that plays your prototype, from Figma, ProtoPie, Marvel, Adobe XD, Axure, UXPin or Penpot. Set it so anyone with the link can view it, with no sign-in or password.';
-const LINK_HINTS = { proto_web_mobile: PROTO_HINT, proto_web_desktop: PROTO_HINT, web_desktop: 'The address of your web app.', web_mobile: 'The address of your web app.',
+const LINK_HINTS = { proto_web_any: PROTO_HINT, web_any: 'The address of your web app.', proto_web_mobile: PROTO_HINT, proto_web_desktop: PROTO_HINT, web_desktop: 'The address of your web app.', web_mobile: 'The address of your web app.',
   ios: 'Your TestFlight public link, or your App Store link if the app is live. If it costs money to download, use TestFlight: testers never pay.',
   android: 'Your Google Play testing link (play.google.com/apps/testing/… or /apps/internaltest/…), or your Google Play store link if the app is live. If it costs money to download, use a testing link: testers never pay. Testers record with their phone\'s own recorder until our Android app exists.' };
 const SHOW_APP_REVIEW = false; // the App Review sign-in form on the owner page: turn on when the iPhone app goes to Apple
@@ -641,10 +643,11 @@ async function viewBuild() {
           ${openCats ? state.me.is_owner ? '' : sameField('a', false) : '<p class="hint">Your apps are never tested by people who build in the same category.</p>'}</div>
         <div class="field"><label for="a-link">Link</label><input id="a-link" type="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="yourapp.com" required><p class="hint" id="a-link-hint">The address of your web app.</p></div>
       </div>
+      <div id="a-look" class="start-look" aria-live="polite"></div>
       <div class="field"><label for="a-goal">Give testers one thing to do</label>
         <div class="hint" id="a-goal-h"><p>Something a stranger can finish, so they know when they're done. Say the goal, not the buttons to press.</p><p class="goal-eg"><strong id="a-eg-for">For example:</strong> <span id="a-eg"></span></p></div>
         <details class="small more-examples"><summary>See good and bad examples</summary>${[VAGUE_EXAMPLE, ...EXAMPLES].map(examplePair).join('')}</details>
-        <textarea id="a-goal" maxlength="400" rows="3" aria-describedby="a-goal-h"></textarea><p class="hint">Does your app need a login? Put a test one here, never a real one.</p>
+        <textarea id="a-goal" maxlength="400" rows="3" aria-describedby="a-goal-h"></textarea><p class="hint" id="a-login-h" hidden>Does your app need a login? Put a test one here, never a real one.</p>
         <div id="a-goal-check" aria-live="polite"></div></div>
       ${lookFields('a')}
       ${state.me.is_owner ? '' : listedField('a', true) + siteField('a', false, false)}
@@ -661,7 +664,9 @@ async function viewBuild() {
   const example = () => { const c = $('#a-cat').value; $('#a-eg-for').textContent = GOAL_EXAMPLES[c] ? `For example, in ${c}:` : 'For example:'; $('#a-eg').textContent = `"${GOAL_EXAMPLES[c] || GOAL_EXAMPLE}"`; };
   $('#a-cat').onchange = example; example();
   $('#a-link').onblur = () => { $('#a-link').value = withHttps($('#a-link').value); };
-  $('#a-platform').onchange = (e) => { $('#a-link-hint').textContent = LINK_HINTS[e.target.value]; };
+  const aWeb = () => $('#a-platform').value.startsWith('web_'); const aLook = {}; // only websites are looked at
+  const look = wireLook({ box: $('#a-look'), link: $('#a-link'), name: $('#a-name'), x: aLook });
+  $('#a-platform').onchange = (e) => { $('#a-link-hint').textContent = LINK_HINTS[e.target.value]; $('#a-look').hidden = !aWeb(); $('#a-login-h').hidden = aWeb(); };
   // The form has a card of its own, so it never runs into the list. While it's open the list gets a heading, or goes if it's empty.
   const adding = (on) => { $('#add-card').hidden = !on; $('#add-app').hidden = on; const list = $('#app-list'); if (list) { $('#list-h').hidden = !on; list.hidden = on && !apps.length && !removed.length; } };
   if (free && !live && !easy) adding(true);
@@ -698,6 +703,8 @@ async function viewBuild() {
     if (missing.length) { missing.reverse().forEach(([id, msg], i) => fieldError($(`#${id}`), msg, i === missing.length - 1)); return; } // all of them at once, starting at the first
     const goal = $('#a-goal').value.trim(); go.disabled = true; go.textContent = 'Checking…'; $('#a-goal-check').innerHTML = '';
     try {
+      if (aWeb() && await look.settle()) { $('#a-look')?.scrollIntoView({ block: 'center' }); return; }
+      if (!$('#app-form')) return;
       if (goal !== settled && !state.me.is_owner) {
         const d = await api('/api/apps/check-task', { method: 'POST', body: { name: $('#a-name').value, category: $('#a-cat').value, tagline: $('#a-line').value, link: $('#a-link').value, goal } }).catch(() => ({ ok: true }));
         if (!$('#app-form')) return; // they've left the page
@@ -707,7 +714,7 @@ async function viewBuild() {
           return;
         }
       }
-      const { app } = await api('/api/apps', { method: 'POST', body: { name: $('#a-name').value, platform: $('#a-platform').value.replace('proto_', ''), prototype: $('#a-platform').value.startsWith('proto_'), category: $('#a-cat').value, link: $('#a-link').value, tagline: $('#a-line').value, goal: $('#a-goal').value, listed: !!$('#a-listed')?.checked, ...($('#a-same') ? { hide_same: $('#a-same').checked } : {}), ...siteAnswer('a') } });
+      const { app } = await api('/api/apps', { method: 'POST', body: { name: $('#a-name').value, platform: $('#a-platform').value.replace('proto_', '').replace('web_any', 'web_mobile'), any_device: $('#a-platform').value.endsWith('web_any'), ...(aWeb() ? lookAnswers(aLook, webLink($('#a-link').value)) : {}), prototype: $('#a-platform').value.startsWith('proto_'), category: $('#a-cat').value, link: $('#a-link').value, tagline: $('#a-line').value, goal: $('#a-goal').value, listed: !!$('#a-listed')?.checked, ...($('#a-same') ? { hide_same: $('#a-same').checked } : {}), ...siteAnswer('a') } });
       const logo = $('#a-logo').files[0]; let logoError = '';
       if (logo) await sendLogo(logo, app.id).catch((e) => { logoError = ` But the logo didn't save: ${e.message}`; });
       if (free) { toast(`Added.${logoError}`); window.scrollTo(0, 0); route(); return; }
@@ -727,6 +734,7 @@ async function viewEditApp(_m, params) {
   const [{ apps }, { requests }] = await Promise.all([api('/api/apps'), api('/api/requests')]);
   const a = apps.find((x) => x.id === params.get('app')); const free = isFree();
   if (!a || a.status === 'rejected') { location.hash = '#/build'; return; }
+  const web = a.platform.startsWith('web_'); const whereNow = a.any_device ? 'any' : a.platform;
   const tests = requests.some((r) => r.app.id === a.id && (r.status !== 'cancelled' || r.filled)); // a sent test keeps its own copy of the task
   const task = tests ? '' : a.status === 'pending' ? `<div class="field"><label for="e-goal">Give testers one thing to do</label><textarea id="e-goal" maxlength="400" aria-describedby="e-goal-h">${esc(a.goal || '')}</textarea><p class="hint" id="e-goal-h">${free ? 'This is the main task in your free test.' : 'We\'ll put this in your first test when you ask for it.'} You can change it until we approve the app.</p></div>${testExtras(a)}`
     : a.goal ? `<div class="field"><label for="e-task">Give testers one thing to do</label><textarea id="e-task" disabled aria-describedby="e-task-h">${esc(a.goal)}</textarea><p class="hint" id="e-task-h">${free ? 'This can\'t change now we\'ve approved your app.' : 'This can\'t change here now we\'ve approved your app. You can edit it when you ask for a test.'}</p></div>` : '';
@@ -737,10 +745,13 @@ async function viewEditApp(_m, params) {
     <p class="small muted">These are the same for all your tests of ${esc(a.name)}.</p>
     <div class="grid two">
       <div class="field"><label for="e-name">App name</label><input id="e-name" maxlength="80" value="${esc(a.name)}"></div>
-      <div class="field"><label for="e-kind">What is it?</label><input id="e-kind" value="${esc(a.platform_label)}" disabled aria-describedby="e-kind-h"><p class="hint" id="e-kind-h">This can't change. If it's now on another device, add it as a new app.</p></div>
+      ${web ? `<div class="field"><label for="e-where">Where should people try it?</label><select id="e-where" aria-describedby="e-where-h">${WHERE.map(([v, l]) => `<option value="${v}" ${v === whereNow ? 'selected' : ''}>${l}</option>`).join('')}</select><p class="hint" id="e-where-h">"Phone or laptop" gets you more testers: they use whichever they have.</p></div>`
+      : `<div class="field"><label for="e-kind">What is it?</label><input id="e-kind" value="${esc(a.platform_label)}" disabled aria-describedby="e-kind-h"><p class="hint" id="e-kind-h">This can't change. If it's now on another device, add it as a new app.</p></div>`}
       <div class="field"><label for="e-cat">Category</label><select id="e-cat">${[...new Set([...CATEGORIES, a.category])].map((c) => `<option ${c === a.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>${openCats ? state.me.is_owner ? '' : sameField('e', a.hide_same) : '<p class="hint">Your apps are never tested by people who build in the same category.</p>'}</div>
       <div class="field"><label for="e-link">Link</label><input id="e-link" type="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="500" value="${esc(a.link)}" aria-describedby="e-link-h"><p class="hint" id="e-link-h">${LINK_HINTS[a.platform] || ''}</p><div aria-live="polite" id="e-recheck"></div></div>
     </div>
+    ${web ? `<div class="grid two"><div class="field"><label for="e-lang">What language will testers see?</label><select id="e-lang" aria-describedby="e-lang-h"><option value="">English</option>${Object.entries(LANGS).map(([v, l]) => `<option value="${v}" ${v === a.language ? 'selected' : ''}>${v === 'xx' ? 'Another language' : l}</option>`).join('')}</select><p class="hint" id="e-lang-h">If it isn't English, we tell testers before they take your test and show them how to translate it.</p></div>
+      <div class="field"><label for="e-note">Help getting started (optional)</label><textarea id="e-note" rows="2" maxlength="300" autocapitalize="off" spellcheck="false" aria-describedby="e-note-h">${esc(a.entry_note || '')}</textarea><p class="hint" id="e-note-h">A test login, never a real one, or how to switch to English. Only people who take your test see this.</p></div></div>` : ''}
     ${lookFields('e', a)}
     ${state.me.is_owner ? '' : listedField('e', a.listed) + siteField('e', !a.on_site, openCats && a.hide_same)}
     ${task}
@@ -757,13 +768,15 @@ async function viewEditApp(_m, params) {
     const now = { name: $('#e-name').value.trim(), category: $('#e-cat').value, link: withHttps(link.value) };
     if (!now.name) { fieldError($('#e-name'), 'Give your app a name.'); return; }
     if (now.link !== a.link && !/^https:\/\/\S+/.test(now.link)) { fieldError(link, 'Add a link that starts with https://.'); return; }
+    const bad = web && noteProblem($('#e-note').value); if (bad) { fieldError($('#e-note'), bad); return; }
     const changed = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== a[k]));
+    const where = web ? { language: $('#e-lang').value || null, entry_note: $('#e-note').value, ...($('#e-where').value !== whereNow ? { platform: $('#e-where').value === 'any' ? 'web_mobile' : $('#e-where').value, any_device: $('#e-where').value === 'any' } : {}) } : {};
     go.disabled = true;
     try {
-      const { app } = await api(`/api/apps/${a.id}`, { method: 'PUT', body: { ...changed, tagline: $('#e-line').value, ...($('#e-listed') ? { listed: $('#e-listed').checked } : {}), ...($('#e-same') ? { hide_same: $('#e-same').checked } : {}), ...siteAnswer('e'), ...($('#e-goal') ? { goal: $('#e-goal').value } : {}), ...($('#e-price') ? { price: $('#e-price').value, steps: $$('[data-e-step]').map((t) => t.value) } : {}) } });
+      const { app } = await api(`/api/apps/${a.id}`, { method: 'PUT', body: { ...changed, ...where, tagline: $('#e-line').value, ...($('#e-listed') ? { listed: $('#e-listed').checked } : {}), ...($('#e-same') ? { hide_same: $('#e-same').checked } : {}), ...siteAnswer('e'), ...($('#e-goal') ? { goal: $('#e-goal').value } : {}), ...($('#e-price') ? { price: $('#e-price').value, steps: $$('[data-e-step]').map((t) => t.value) } : {}) } });
       const file = $('#e-logo').files[0]; if (file) await sendLogo(file, a.id);
       toast(app.status === 'pending' && a.status === 'approved' ? 'Saved. We\'re checking your new link before testers see it.' : 'Saved.'); location.hash = '#/build';
-    } catch (e) { if (e.code === 'bad_app') fieldError(link, e.message); else formError($('#edit-form'), e.message); go.disabled = false; }
+    } catch (e) { if (e.code === 'bad_app') fieldError(link, e.message); else if (e.code === 'bad_note') fieldError($('#e-note'), e.message); else if (e.code === 'being_tested') fieldError($('#e-where'), e.message); else formError($('#edit-form'), e.message); go.disabled = false; }
   };
 }
 
@@ -824,13 +837,16 @@ const freeScript = (name, goal, steps = [], price = '') => ({ intro: `You've jus
   tasks: [TEMPLATES.main.tasks[0].goal, 'When did you last need something like this? Say what you did, what you used and anything you paid for. If it never comes up, say so.', goal, ...steps].map((g, i) => ({ goal: g, ask_ease: i >= 2 })),
   final_question: SWITCH_QUESTION, value_question: price.trim() ? payQuestion(price) : 'Would you pay for this, or stick with what you do now? What decides it?' });
 
+// The builder's note: how to sign in, or switch to English. It comes back while they're recording, when they need it.
+const builderNote = (v) => (v ? `<div class="note small"><strong>From its builder</strong><p class="from-builder">${esc(v)}</p></div>` : '');
+const builderHelp = (v) => (v ? `<details class="small"><summary>Help from its builder</summary><p class="from-builder">${esc(v)}</p></details>` : '');
 // What a tester sees, screen by screen, before anything is sent (owner, 28 Dec 2026). Nothing is saved, and closing it goes back to the form as it was.
-function previewTest({ name, about, link, script, sent = false }) { // sent: they're looking back at it, so there's nothing left to edit
+function previewTest({ name, about, link, note, script, sent = false }) { // sent: they're looking back at it, so there's nothing left to edit
   const tasks = script.tasks.map((t) => ({ ...t, goal: t.goal.trim() })).filter((t) => t.goal);
   if (!tasks.length) { toast('Write a task first.'); return; }
   const open = /^https:\/\/\S+$/.test(link || '') ? `<p><a class="btn secondary" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Open ${esc(name)}</a></p>` : '';
   const screens = [
-    `<p class="small muted">${esc(name)} · ${esc(about)}</p><h2>The situation</h2><p>${esc(script.intro)}</p><p><strong>Your ${tasks.length === 1 ? 'task' : `${tasks.length} tasks`}.</strong> You'll see them one at a time.</p><p class="hint">Testers also get safety advice here, and start recording their screen and voice.</p>`,
+    `<p class="small muted">${esc(name)} · ${esc(about)}</p><h2>The situation</h2><p>${esc(script.intro)}</p><p><strong>Your ${tasks.length === 1 ? 'task' : `${tasks.length} tasks`}.</strong> You'll see them one at a time.</p>${builderNote(note)}<p class="hint">Testers also get safety advice here, and start recording their screen and voice.</p>`,
     ...tasks.map((t, i) => `<div class="guide-top"><span class="guide-step">Task ${i + 1} of ${tasks.length}</span></div><div class="task-dots" aria-hidden="true">${tasks.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</div>
       <h2>${esc(t.goal)}</h2><p><strong>Read the task out loud first.</strong> Then keep talking as you do it: what you're looking for, and what you expect to happen.</p>${open}
       <p class="hint">Testers press "Done" when they've finished, or "I'm stuck".${t.ask_ease ? ' Then they rate how easy it was, from 1 (very hard) to 5 (very easy).' : ''}</p>`),
@@ -1223,18 +1239,21 @@ async function viewQueue() {
     <div class="row spread test-row"><span class="small">${i.task ? `<strong>Your main task:</strong> ${esc(i.task)}${i.intro && i.intro !== TEMPLATES.main.intro ? `<br><span class="muted">${esc(i.intro)}</span>` : ''}` : esc(i.intro)}</span><span class="row test-acts take"><button class="link small" data-report-app="${i.request_id}" aria-label="Report ${esc(i.app.name)}">Report</button><button data-claim="${i.request_id}" aria-label="Take this test: ${esc(i.app.name)}" ${cur ? 'disabled' : ''}>Take this test</button></span></div></li>`;
   // The device they're holding comes first, then their own tests, then their other devices.
   const here = deviceOf(navigator.userAgent, HANDHELD);
-  const section = ([d, title, name, tick, items]) => `<section class="test-sec"><h2>${title}</h2>${items.length ? `<ul class="records">${items.map(card).join('')}</ul>`
+  const section = ([d, title, name, tick, items, above]) => `<section class="test-sec"><h2>${title}</h2>${items.length ? `<ul class="records">${items.map(card).join('')}</ul>`
+    : above && has(d) ? `<div class="card"><p class="empty">Nothing just for ${name} right now. Websites listed above that say "phone or laptop" work here too.</p></div>`
     : `<div class="card"><p class="empty">${has(d) ? `Nothing for ${name} right now. New tests arrive as members ask for them.` : `Tick "${tick}" on your <a href="#/account/you">Account</a> page to see tests you take on it.`}</p></div>`}</section>`;
   const lists = [['laptop', here === 'laptop' ? 'On this laptop' : 'On a laptop', 'laptops', 'A laptop', lap.items], ['iphone', here === 'iphone' ? 'On this iPhone' : 'On your iPhone', 'iPhone', 'An iPhone', ph.items],
     ['android', here === 'android' ? 'On this Android phone' : 'On your Android phone', 'Android', 'An Android phone', an.items]].filter(([d]) => d !== 'android' || has(d) || here === d);
   if (here !== 'laptop') lists.push(lists.shift()); // on a phone or iPad, laptop tests go last
+  const seen = new Set(); // a website for either device is listed once, under the first that suits
+  for (const l of lists) { const all = l[4]; l[4] = all.filter((i) => !seen.has(i.request_id)); l[5] = l[4].length < all.length; all.forEach((i) => seen.add(i.request_id)); }
   const first = lists.filter(([d]) => d === here); const others = lists.filter(([d]) => d !== here);
   main.innerHTML = `
   ${state.me.is_owner ? '<p class="note">Your own apps aren\'t listed here. <button class="link" id="pv-start">View as a free tester</button> to see what others see.</p>' : ''}
   <h1>Test an app, earn a credit</h1>
   <p class="muted">Each test takes 8 to 20 minutes. Think out loud the whole time. If the builder rates it 3 stars or more, you earn 1 credit to spend on a test of your own app.${isFree() ? (await info).open_apps ? ' <strong>If you add an app, your first one also lets you watch its free test.</strong> Spending credits needs full membership; until then we keep them for you.' : ' <strong>If you add an app, your first one also opens its free test.</strong> Spending credits needs full membership; until then we keep them for you.' : ''}</p>
   ${cur ? `<section class="card"><h2>Your test in progress</h2><div class="with-icon" style="margin:12px 0">${appIcon(cur.app)}<p style="margin:0"><strong>${esc(cur.app.name)}</strong><br>${dueLine(cur)}</p></div>
-    <div class="row">${cur.app.platform === 'web_desktop' ? `<a class="btn" href="#/do/${cur.id}">Carry on</a>` : `<a class="btn" href="#/do/${cur.id}">Details and file upload</a>`}<button class="link" id="giveback">Give it back</button></div></section>` : ''}
+    <div class="row">${onLaptop(cur.app) ? `<a class="btn" href="#/do/${cur.id}">Carry on</a>` : `<a class="btn" href="#/do/${cur.id}">Details and file upload</a>`}<button class="link" id="giveback">Give it back</button></div></section>` : ''}
   ${cur || lap.items.length || ph.items.length || an.items.length ? '' : '<div style="text-align:center"><img class="mascot" src="jlo-box.webp" width="400" height="342" alt="" style="width:170px"></div>'}
   ${theirs ? memberApps(theirs) : ''}
   ${first.map(section).join('')}
@@ -1303,7 +1322,8 @@ async function viewDoTest(m, params) {
   const simulated = LOCAL && params.get('sim') === '1';
   const step = (n) => `<div class="steps" aria-label="Steps">${['Get ready', 'Record', 'Check and send'].map((s, i) => `<span ${i === n ? 'aria-current="step"' : ''}>${i + 1}. ${s}</span>`).join('')}</div>`;
   const browserOk = simulated || (!HANDHELD && !!(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder));
-  const isLaptopTest = a.app.platform === 'web_desktop';
+  const isLaptopTest = onLaptop(a.app);
+  const proto = a.app.platform_label.startsWith('Prototype');
 
   const uploadBox = `<p class="small">MP4, MOV or WebM, up to 20 minutes, with your voice. It starts uploading when you choose it. The builder only gets it when you press Send.</p>
         <input type="file" id="file" aria-label="Your recording" accept="video/mp4,video/quicktime,video/webm"><p class="small" id="up-state" role="status"></p>`;
@@ -1349,6 +1369,7 @@ async function viewDoTest(m, params) {
       <p><strong>Read the task out loud first.</strong> Then keep talking as you do it: what you're looking for, and what you expect to happen.</p>
       <div id="doing" class="stack">
         ${openApp(n)}
+        ${builderHelp(a.app.note)}
         <div class="row"><button id="done">${n < tasks.length ? 'Done, next task' : 'Done, last question'}</button><button class="secondary" id="stuck">I'm stuck</button></div>
         <p class="note small" id="stuck-note" role="status" ${stuck ? '' : 'hidden'}>Noted for the builder. Say out loud what you expected. Keep trying, or tap "Done" to move on.</p></div>
       <div id="ease" class="stack" hidden><h2 tabindex="-1">How easy was that?</h2><div class="row" role="group" aria-label="How easy, 1 to 5">${[1, 2, 3, 4, 5].map((v) => `<button data-e="${v}" class="secondary">${v}</button>`).join('')}</div><p class="hint">1 is very hard, 5 is very easy</p></div>
@@ -1411,7 +1432,8 @@ async function viewDoTest(m, params) {
   const brief = () => {
     main.innerHTML = `<p><a href="#/test">← Tests</a></p>${step(0)}
     <h1>${esc(a.app.name)}</h1><p class="muted">${esc(a.app.platform_label)} · about ${a.minutes} minutes</p><p><strong>${dueLine(a)}.</strong> After that, someone else can take it.</p>
-    ${a.app.platform_label.startsWith('Prototype') ? '<p class="note"><strong>This is a prototype, not a finished app.</strong> Some buttons won\'t do anything. When that happens, say what you expected, then carry on.</p>' : ''}
+    ${proto ? '<p class="note"><strong>This is a prototype, not a finished app.</strong> Some buttons won\'t do anything. When that happens, say what you expected, then carry on.</p>' : ''}
+    ${a.app.language || a.app.note ? '<div class="brief-notes">' : ''}${a.app.language ? `<div class="note"><strong>It's in ${esc(a.app.language)}.</strong> ${proto ? 'If you don\'t read it, go by the layout and pictures, and say what you think each part does.' : `If you don't read it, your browser can translate it. ${isLaptopTest ? 'In Chrome or Edge, right-click the page and choose Translate.' : onAndroid ? 'In Chrome, tap the three dots, then Translate.' : 'In Safari, tap the button beside the web address, then Translate.'} Translations can be clumsy, so say when it's the words that stop you.`}</div>` : ''}${builderNote(a.app.note)}${a.app.language || a.app.note ? '</div>' : ''}
     <div class="grid two" style="align-items:start">
     <section class="card stack"><h2>The situation</h2><p>${esc(a.script.intro)}</p>
       <details><summary>See ${tasks.length === 1 ? 'the task' : `all ${tasks.length} tasks`}</summary><ol>${tasks.map((t) => `<li>${esc(t.goal)}</li>`).join('')}</ol></details>
@@ -1427,7 +1449,7 @@ async function viewDoTest(m, params) {
         <li>Say no if it asks for your contacts, photos, location, a VPN or device management, unless a task clearly needs it.</li>
         <li>Never type a real password or card number in an app you're testing.</li>
         <li>If something feels wrong, stop and report it.</li></ul></div>
-      ${isLaptopTest && !browserOk ? `<p class="note"><strong>This test needs a laptop.</strong> ${HANDHELD ? 'Phones and tablets can\'t record it here. Open club.indyvibe.app on your laptop and sign in: this test is waiting for you there.' : 'This browser can\'t record a window. Use Chrome, Edge, Firefox or Safari on a laptop, or record with your computer\'s own recorder and upload the file below.'}</p>` : isLaptopTest ? `
+      ${isLaptopTest && !browserOk ? `<p class="note">${a.app.any_device ? '' : '<strong>This test needs a laptop.</strong> '}${HANDHELD ? 'Phones and tablets can\'t record it here. Open club.indyvibe.app on your laptop and sign in: this test is waiting for you there.' : 'This browser can\'t record a window. Use Chrome, Edge, Firefox or Safari on a laptop, or record with your computer\'s own recorder and upload the file below.'}${a.app.any_device ? ' You can also open this test on your phone.' : ''}</p>` : isLaptopTest ? `
       <div class="setup"><label class="check"><input type="checkbox" class="bc"> <span>Open the app in a new window: <a href="${esc(a.app.link)}" target="_blank" rel="noopener noreferrer">${esc(a.app.link)}</a>${window.documentPictureInPicture ? '' : '. Put it beside this window, so you can see your tasks while you record.'}</span></label>
       <label class="check"><input type="checkbox" class="bc"> <span>Hide anything private, such as email and messages, and turn on Do Not Disturb.</span></label>
       <label class="check"><input type="checkbox" class="bc"> <span>If the builder included a test login, use it. If not, use made-up details. Never your own.</span></label></div>
@@ -1505,7 +1527,7 @@ async function viewDoTest(m, params) {
     const guideTop = (step) => `<div class="guide-top"><span class="rec"><span class="rec-dot" aria-hidden="true"></span>Recording · <span data-clock>${$('#clock').textContent}</span></span><span class="guide-step">${step}</span></div>`;
     const renderGuide = (root) => {
       const t = tasks[current - 1];
-      root.innerHTML = (a.on_hold && root !== $('#guide-home') ? heldNote(a) : '') + (t ? `${guideTop(`Task ${current} of ${tasks.length}`)}${current === 1 ? `<p class="small" style="margin:.4em 0 0">${esc(a.script.intro)}</p>` : ''}<h3 style="margin:.4em 0">${esc(t.goal)}</h3><p class="small" style="margin:0 0 .8em">Read the task out loud first, then keep talking as you do it.</p>
+      root.innerHTML = (a.on_hold && root !== $('#guide-home') ? heldNote(a) : '') + (t ? `${guideTop(`Task ${current} of ${tasks.length}`)}${current === 1 ? `<p class="small" style="margin:.4em 0 0">${esc(a.script.intro)}</p>` : ''}<h3 style="margin:.4em 0">${esc(t.goal)}</h3><p class="small" style="margin:0 0 .8em">Read the task out loud first, then keep talking as you do it.</p>${builderHelp(a.app.note)}
         <div id="ease" hidden><p class="small" style="margin:0 0 6px">How easy was that?</p><div class="row" role="group" aria-label="How easy, 1 to 5">${[1, 2, 3, 4, 5].map((n) => `<button data-e="${n}" class="secondary">${n}</button>`).join('')}</div><p class="hint">1 is very hard, 5 is very easy</p></div>
         <div class="row" id="gbtns"><button id="done">${current < tasks.length ? 'Done, next task' : 'Done, last question'}</button><button class="secondary" id="stuck">I'm stuck</button></div>
         <p class="hint" id="stuck-note" hidden role="status">Noted for the builder. Say out loud what you expected. Keep trying, or press "Done" to move on.</p>`
@@ -1848,7 +1870,7 @@ async function viewOwner() {
   ${filters('show', 'Show', total, tabs)}
   ${sec('apps', 'New apps', d.apps.length, `${filters('stage', 'Show new apps by status', d.apps.length, stages)}<ul class="records">${d.apps.map((a) => `<li class="stack record" data-in="${appStage(a)}"><div class="with-icon">${appIcon(a)}<div><strong>${esc(a.name)}</strong> <span class="chip ${APP_STAGES[appStage(a)][0]}">${APP_STAGES[appStage(a)][1]}</span> by ${esc(a.builder)} · ${esc(a.platform_label)} · ${esc(a.category)}${tagline(a)}<br><a href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" class="small">${esc(a.link)}</a></div></div>
     <p class="small muted">Safety check: TestFlight, App Store, Google Play, prototype or https link only · free to download · no files to install · open it for 2 minutes · tasks don't ask for real details.</p>
-    ${a.tasks.length ? `<div class="small"><strong>Test tasks</strong><ul>${a.tasks.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '<p class="note small"><strong>No test tasks yet.</strong> You can approve it once the builder adds some.</p>'}
+    ${a.tasks.length ? `<div class="small"><strong>Test tasks</strong><ul>${a.tasks.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>${a.entry_note ? `<div class="small"><strong>Note for testers</strong><p class="from-builder">${esc(a.entry_note)}</p></div>` : ''}` : '<p class="note small"><strong>No test tasks yet.</strong> You can approve it once the builder adds some.</p>'}
     ${!a.tasks.length ? '' : a.url_scan && a.url_scan.verdict !== 'checking' ? `<div class="note small"><strong>Automatic check: ${a.url_scan.verdict === 'clear' ? 'looks safe' : 'have a look'}.</strong> ${esc(a.url_scan.about || '')}${a.url_scan.reasons.length ? `<ul>${a.url_scan.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>` : `<p class="small muted">Automatic check: ${a.url_scan?.again ? `the store page hasn't opened yet (${esc(a.url_scan.trouble.join(', '))}). We're trying again.` : 'not finished yet.'}</p>`}
     <div class="row"><button class="secondary" data-approve="${a.id}" ${a.tasks.length ? '' : 'disabled'}>Approve</button></div>
     ${a.url_scan?.paused_at ? `<div class="note bad small"><strong>Paused by a later check on ${fmtDate(a.url_scan.paused_at)}.</strong> ${a.url_scan.warned ? 'Past testers were emailed.' : `Only people testing it at the time were emailed. If it's unsafe, tell everyone who has tried it.<div style="margin-top:8px"><button class="secondary" data-warn-testers="${a.id}">Warn past testers</button></div>`}</div>` : ''}

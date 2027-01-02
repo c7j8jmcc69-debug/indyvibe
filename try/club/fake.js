@@ -5,6 +5,9 @@
   var T = window.IV_TRY; var DAY = 86400000;
   var iso = function (d) { return new Date(Date.now() + (d || 0) * DAY).toISOString(); };
   var LABEL = { ios: 'iPhone app', android: 'Android app', web_mobile: 'Website on a phone', web_desktop: 'Website on a laptop' };
+  var LANG = { ar: 'Arabic', zh: 'Chinese', cs: 'Czech', da: 'Danish', nl: 'Dutch', fi: 'Finnish', fr: 'French', de: 'German', el: 'Greek', he: 'Hebrew', hi: 'Hindi', it: 'Italian', ja: 'Japanese', ko: 'Korean', no: 'Norwegian', pl: 'Polish', pt: 'Portuguese', ro: 'Romanian', ru: 'Russian', es: 'Spanish', sv: 'Swedish', th: 'Thai', tr: 'Turkish', xx: 'another language' };
+  // As platformLabel in the club's src/rules.js.
+  var labelOf = function (a) { var web = /^web_/.test(a.platform); var l = web && a.any_device ? 'Website on a phone or laptop' : LABEL[a.platform]; return (web && a.prototype ? l.replace('Website', 'Prototype') : l) + (web && a.language ? ', in ' + LANG[a.language] : ''); };
   var fresh = function () { return { me: null, profile: {}, apps: [], requests: [], mine: [], ledger: [], tickets: [], stage: 'new', n: 1 }; };
   var db; try { db = JSON.parse(sessionStorage.getItem(T.KEY)) || fresh(); } catch (e) { db = fresh(); }
   var keep = function () { try { sessionStorage.setItem(T.KEY, JSON.stringify(db)); } catch (e) { /* private browsing */ } };
@@ -113,7 +116,7 @@
   document.addEventListener('change', function (ev) { if (ev.target.classList && ev.target.classList.contains('bc')) setTimeout(ready, 0); });
 
   var addApp = function (b) {
-    var a = { id: id('a'), name: String(b.name || '').trim(), platform: b.platform, platform_label: b.prototype ? LABEL[b.platform].replace('Website', 'Prototype') : LABEL[b.platform], category: b.category, link: b.link, tagline: b.tagline || null, listed: !!b.listed, hide_same: b.hide_same !== false, on_site: !!b.on_site, goal: b.goal, steps: b.steps || [], price: b.price || '', status: 'pending', created_at: iso() };
+    var a = { id: id('a'), name: String(b.name || '').trim(), platform: b.platform, prototype: !!b.prototype, any_device: !!b.any_device, language: b.language || null, entry_note: b.entry_note || null, platform_label: labelOf(b), category: b.category, link: b.link, tagline: b.tagline || null, listed: !!b.listed, hide_same: b.hide_same !== false, on_site: !!b.on_site, goal: b.goal, steps: b.steps || [], price: b.price || '', status: 'pending', created_at: iso() };
     db.apps.push(a); return a; };
   // The real club asks an AI whether the task is clear. Here a few vague openings stand in for it.
   var checkTask = function (m, b) { var g = String(b.goal || '').trim();
@@ -125,7 +128,12 @@
     var hit = GUESS.filter(function (g) { return g[0].test(n + ' ' + line); })[0];
     return { ideas: (/\bbins?\b/i.test(n) ? [SAMPLE_JOB] : []).concat(['A friend told you about ' + n + ': "' + line + '" Get it to do that for you, and stop when you\'re sure it worked.', 'You\'ve just heard about ' + n + ' from a friend. Get yourself set up, and stop when you know what to do first.', 'Do the main thing ' + n + ' is for, and stop when you\'re sure it worked.']).slice(0, 3), category: hit ? hit[1] : null }; };
 
+  // The real club reads the page. Nothing leaves the practice copy, so the name is a guess from the address.
+  var lookAt = function (m, b) { var h = ''; try { h = new URL(b.link).hostname.replace(/^www\./, '').split('.')[0]; } catch (e) { fail(400, 'The link doesn\'t look like a web address.'); }
+    return { read: false, name: h.split('-').map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' '), language: null, sign_in: 'ask' }; };
+
   var routes = [
+    ['POST', /^\/api\/start\/look$/, lookAt],
     ['POST', /^\/api\/start\/draft$/, draft],
     ['POST', /^\/api\/start\/check-task$/, checkTask],
     ['GET', /^\/api\/info$/, function () { return { beta: false, club_opens: '2027-04-30T00:00:00.000Z', signups: true, start: true, open_apps: true, open_categories: true, site_apps: true, paid_tests: true }; }],
@@ -154,7 +162,7 @@
       if (db.me.plan === 'free' && db.apps.length) fail(403, 'Free membership includes one app. Full membership adds more.', 'one_app');
       return { app: appOut(addApp(b)) }; }],
     ['POST', /^\/api\/apps\/check-task$/, checkTask],
-    ['PUT', /^\/api\/apps\/([\w-]+)$/, function (m, b) { var a = findApp(m[1]); ['name', 'category', 'link'].forEach(function (k) { if (b[k]) a[k] = b[k]; }); if ('tagline' in b) a.tagline = b.tagline || null; if ('listed' in b) a.listed = !!b.listed; if ('hide_same' in b) a.hide_same = !!b.hide_same; if ('on_site' in b) a.on_site = !!b.on_site; if ('goal' in b) a.goal = b.goal; if ('steps' in b) a.steps = b.steps.filter(function (x) { return x.trim(); }); if ('price' in b) a.price = b.price; return { app: appOut(a) }; }],
+    ['PUT', /^\/api\/apps\/([\w-]+)$/, function (m, b) { var a = findApp(m[1]); ['name', 'category', 'link'].forEach(function (k) { if (b[k]) a[k] = b[k]; }); if ('tagline' in b) a.tagline = b.tagline || null; if ('listed' in b) a.listed = !!b.listed; if ('hide_same' in b) a.hide_same = !!b.hide_same; if ('on_site' in b) a.on_site = !!b.on_site; if ('goal' in b) a.goal = b.goal; if ('steps' in b) a.steps = b.steps.filter(function (x) { return x.trim(); }); if ('price' in b) a.price = b.price; if (b.platform) { a.platform = b.platform; a.any_device = !!b.any_device; } if ('language' in b) a.language = b.language || null; if ('entry_note' in b) a.entry_note = b.entry_note || null; a.platform_label = labelOf(a); return { app: appOut(a) }; }],
     ['POST', /^\/api\/apps\/([\w-]+)\/(pause|resume)$/, function (m) { findApp(m[1]).resting = m[2] === 'pause'; return { ok: true }; }],
     ['PUT', /^\/api\/apps\/([\w-]+)\/icon$/, function () { return { ok: true }; }],
     ['DELETE', /^\/api\/apps\/([\w-]+)$/, function (m) { db.apps = db.apps.filter(function (a) { return a.id !== m[1]; }); return { released: 0 }; }],

@@ -37,7 +37,51 @@ function linkKind(link) {
 }
 const isProtoLink = (link) => /^https:\/\/((www\.|embed\.)?figma\.com\/proto\/|(www\.)?marvelapp\.com\/|cloud\.protopie\.io\/p\/|xd\.adobe\.com\/view\/|[\w-]+\.axshare\.com\/|preview\.uxpin\.com\/|design\.penpot\.app\/)/.test(link);
 const kindLabel = (a) => (a.platform === 'ios' ? (/^https:\/\/apps\.apple\.com/.test(a.link) ? 'iPhone app, from the App Store' : 'iPhone app') : a.platform === 'android' ? 'Android app'
-  : `${isProtoLink(a.link) ? 'Prototype' : 'Website'}, on a ${a.platform === 'web_mobile' ? 'phone' : 'laptop'}`);
+  : `${isProtoLink(a.link) ? 'Prototype' : 'Website'}, on a ${a.any_device ? 'phone or laptop' : a.platform === 'web_mobile' ? 'phone' : 'laptop'}${a.language ? `, in ${LANGS[a.language]}` : ''}`);
+
+// ---------- a website's language and sign-in (owner, 2 Jan 2027) ----------
+// Used here and on the members' "Add an app" form. We look at the page (src/look.js), fill in its name, say what we found and
+// ask what we can't tell. It's help, not a gate: nothing here has to be answered. x keeps the answers.
+const LANGS = { ar: 'Arabic', zh: 'Chinese', cs: 'Czech', da: 'Danish', nl: 'Dutch', fi: 'Finnish', fr: 'French', de: 'German', el: 'Greek', he: 'Hebrew', hi: 'Hindi', it: 'Italian', ja: 'Japanese', ko: 'Korean', no: 'Norwegian', pl: 'Polish', pt: 'Portuguese', ro: 'Romanian', ru: 'Russian', es: 'Spanish', sv: 'Swedish', th: 'Thai', tr: 'Turkish', xx: 'another language' }; // as in src/rules.js
+const FULL_LINK = /^https:\/\/[^\s./]+(\.[^\s./]+)*\.[^\s./]{2,}(\/\S*)?$/i;
+const webLink = (v) => { const l = withHttps(v).replace(/^http:/i, 'https:'); return FULL_LINK.test(l) && !linkKind(l) && !isProtoLink(l) ? l : ''; };
+const needsNote = (x) => x.sign === 'yes' || !!(x.lang && x.english);
+const lookAnswers = (x, link) => (x?.link !== link ? {} : { ...(x.lang && !x.english ? { language: x.lang } : {}), ...(needsNote(x) && x.note?.trim() ? { entry_note: x.note.trim() } : {}) });
+const noteProblem = (v) => (/https?:|www\./i.test(v) ? 'Leave links out of this. Testers open your app from its own link.' : /\b(your|real|own)\s+(password|card|bank|address|phone number)/i.test(v) ? 'Give testers a test login, never anyone\'s real details.' : '');
+const pickOne = (id, q, options, on, hint = '') => `<div class="pick" role="group" aria-labelledby="${id}-h"><strong id="${id}-h">${q}</strong><div class="row">${options.map(([v, l]) => `<button type="button" class="secondary" data-${id}="${v}" aria-pressed="${on === v}">${l}</button>`).join('')}</div>${hint ? `<p class="hint">${hint}</p>` : ''}</div>`;
+const WHERE = [['any', 'Phone or laptop'], ['web_mobile', 'Phone only'], ['web_desktop', 'Laptop only']];
+function wireLook({ box, link, name, x, save = () => {} }) {
+  let busy = null; let busyFor = '';
+  const asks = () => !!x.lang || x.sign !== 'no';
+  const draw = (focus) => {
+    if (x.link !== webLink(link.value)) { box.innerHTML = ''; return; }
+    const lang = LANGS[x.lang];
+    const label = x.sign !== 'yes' ? 'How do testers switch to English?' : x.lang && x.english ? 'How do testers get in, and switch to English?' : 'How do testers get in?';
+    box.innerHTML = (lang ? pickOne('look-en', `Your website opens in ${lang}. Can people use it in English?`, [['no', 'No'], ['yes', 'Yes']], x.english ? 'yes' : 'no', x.english ? '' : 'That\'s fine. We\'ll tell testers before they take your test, and show them how to translate it.') : '')
+      + pickOne('look-sign', 'Do people have to sign in to try it?', [['no', 'No'], ['yes', 'Yes']], x.sign, x.found === 'yes' ? 'It looks like they do.' : '')
+      + (needsNote(x) ? `<div class="field"><label for="look-note">${label}</label><textarea id="look-note" rows="2" maxlength="300" autocapitalize="off" spellcheck="false" aria-describedby="look-note-h">${esc(x.note || '')}</textarea><p class="hint" id="look-note-h">${x.sign === 'yes' ? 'Give a test login, never a real one, or another way in, such as "Continue as a guest". Leave it empty if they can sign up with made-up details.' : 'Leave it empty if it switches by itself.'} Only people who take your test see this.</p></div>` : '');
+    $$('[data-look-en]', box).forEach((b) => b.onclick = () => { x.english = b.dataset.lookEn === 'yes'; save(); draw(`[data-look-en="${b.dataset.lookEn}"]`); });
+    $$('[data-look-sign]', box).forEach((b) => b.onclick = () => { x.sign = b.dataset.lookSign; save(); draw(`[data-look-sign="${b.dataset.lookSign}"]`); });
+    const note = $('#look-note', box); if (note) note.oninput = () => { x.note = note.value; save(); };
+    if (focus) $(focus, box)?.focus();
+  };
+  const run = (url) => {
+    busyFor = url; box.innerHTML = '<p class="muted">Having a look at your website…</p>';
+    busy = api('/api/start/look', { method: 'POST', body: { link: url } }).catch(() => ({ name: '', language: null, sign_in: 'ask' })).then((d) => {
+      if (busyFor !== url) return; busy = null; busyFor = '';
+      Object.assign(x, { link: url, lang: LANGS[d.language] ? d.language : '', english: false, found: d.sign_in, sign: d.sign_in === 'ask' ? '' : d.sign_in, note: '' });
+      if (!box.isConnected) return;
+      if (d.name && (!name.value.trim() || name.value === x.named)) { name.value = x.named = d.name; name.dispatchEvent(new Event('input', { bubbles: true })); }
+      save(); draw();
+    });
+    return busy;
+  };
+  const check = () => { const url = webLink(link.value); if (!url || x.link === url) { busyFor = ''; busy = null; draw(); return null; } return busyFor === url ? busy : run(url); };
+  link.addEventListener('change', check); link.addEventListener('input', () => { if (box.innerHTML && webLink(link.value) !== (busyFor || x.link)) box.innerHTML = ''; });
+  check();
+  // Before the form goes: true if there's something new on the page they haven't seen yet.
+  return { settle: async () => { const wait = check(); if (wait) { await wait; return box.isConnected && asks(); } const n = $('#look-note', box); const bad = n && noteProblem(n.value); if (bad) fieldError(n, bad); return !!bad; } };
+}
 
 // The test as testers will get it, from what they've got so far.
 const startGoal = (s) => (s.task ?? s.ideas?.[s.idea || 0] ?? '').trim();
@@ -47,7 +91,8 @@ const tooManySteps = (n) => (n < 2 ? '' : `<p class="note"><strong>That's a lot 
 function startPayload(s) {
   const goal = startGoal(s); const login = (s.login || '').trim();
   return { name: s.app.name, platform: s.app.platform, prototype: isProtoLink(s.app.link), category: startCategory(s), link: s.app.link, tagline: (s.line || '').trim(),
-    goal: login ? `${goal}${/[.!?]$/.test(goal) ? '' : '.'} If you need to sign in, use ${login}` : goal, steps: startSteps(s), price: (s.price || '').trim(), listed: s.listed !== false, ...(openCats ? { hide_same: !!s.same } : {}), ...(siteOn ? { on_site: !s.offSite && !s.same } : {}) };
+    goal: login ? `${goal}${/[.!?]$/.test(goal) ? '' : '.'} If you need to sign in, use ${login}` : goal, steps: startSteps(s), price: (s.price || '').trim(), listed: s.listed !== false, ...(openCats ? { hide_same: !!s.same } : {}), ...(siteOn ? { on_site: !s.offSite && !s.same } : {}),
+    ...(s.app.any_device ? { any_device: true } : {}), ...(s.app.language ? { language: s.app.language } : {}), ...(s.app.entry_note ? { entry_note: s.app.entry_note } : {}) };
 }
 
 async function viewStart(m, params) {
@@ -88,13 +133,13 @@ async function viewStart(m, params) {
 
 function startFind({ s, save, go, page, pick, inside }) {
   page(`<h1>Which app do you want tested?</h1>
-    <form id="s-find" novalidate><label for="s-q">Its name</label><div class="start-search"><input id="s-q" maxlength="200" value="${esc(s.q || '')}" autocomplete="off" spellcheck="false"><button type="submit">Find it</button></div></form>
+    <form id="s-find" novalidate><label for="s-q">App name or web address</label><div class="start-search"><input id="s-q" maxlength="200" value="${esc(s.q || '')}" autocomplete="off" spellcheck="false"><button type="submit">Find it</button></div></form>
     <div id="s-found" role="status"></div>
-    <div class="row"><span>Android app, website or not there?</span><button type="button" class="secondary" id="s-add">Add it yourself</button></div>
+    <div class="row"><span>Android app, or not there?</span><button type="button" class="secondary" id="s-add">Add it yourself</button></div>
     ${inside ? '' : '<p class="small muted">Already a member? <a href="#/signin">Sign in</a>. Just here to test? <a href="#/join">Join free</a>.</p>'}`);
   const box = $('#s-found');
   const find = async () => {
-    const q = $('#s-q').value.trim(); if (!q) { fieldError($('#s-q'), 'Type your app\'s name first.'); return; }
+    const q = $('#s-q').value.trim(); if (!q) { fieldError($('#s-q'), 'Type your app\'s name or web address first.'); return; }
     if (looksLikeLink(q)) { s.link = q; s.name = ''; delete s.note; go('add'); return; }
     s.q = q; save(); box.innerHTML = '<p class="muted">Searching the App Store…</p>';
     let apps = null; try { apps = await searchStore(q); } catch { /* offline, or a blocker stopped it: they add it themselves */ }
@@ -109,25 +154,30 @@ function startFind({ s, save, go, page, pick, inside }) {
   if (s.q) find();
 }
 
-function startAdd({ s, go, page, setApp }) {
-  page(`<h1>Add it yourself</h1>${s.note ? `<p class="note">${esc(s.note)}</p>` : ''}
+function startAdd({ s, save, go, page, setApp }) {
+  page(`<h1>${webLink(s.link || '') ? 'Add your website' : 'Add it yourself'}</h1>${s.note ? `<p class="note">${esc(s.note)}</p>` : ''}
     <form id="s-manual" novalidate><section class="card">
-      <div class="field"><label for="s-name">App name</label><input id="s-name" maxlength="80" autocomplete="off" value="${esc(s.name || '')}"></div>
       <div class="field"><label for="s-link">Link</label><input id="s-link" maxlength="500" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="yourapp.com" value="${esc(s.link || '')}" aria-describedby="s-link-h"><p class="hint" id="s-link-h">Its App Store, Google Play or TestFlight page, your website or a prototype.</p></div>
+      <div class="field"><label for="s-name">App name</label><input id="s-name" maxlength="80" autocomplete="off" value="${esc(s.name || '')}"></div>
       <p id="s-kind" role="status"></p>
-      <div class="pick" id="s-where" role="group" aria-labelledby="s-where-h"><strong id="s-where-h">Where should people try it?</strong><div class="row">${[['web_mobile', 'On a phone'], ['web_desktop', 'On a laptop']].map(([v, l]) => `<button type="button" class="secondary" data-where="${v}" aria-pressed="${(s.where || 'web_mobile') === v}">${l}</button>`).join('')}</div></div></section>
+      <div class="pick" id="s-where" role="group" aria-labelledby="s-where-h"><strong id="s-where-h">Where should people try it?</strong><div class="row">${WHERE.map(([v, l]) => `<button type="button" class="secondary" data-where="${v}" aria-pressed="${(s.where || 'any') === v}">${l}</button>`).join('')}</div><p class="hint">"Phone or laptop" gets you more testers: they use whichever they have.</p></div>
+      <div id="s-look" class="start-look" aria-live="polite"></div></section>
       <div class="row start-go"><button type="submit">Add this app</button><button type="button" class="link" id="s-back">Back to search</button></div></form>`);
   const kind = () => { const k = linkKind($('#s-link').value.trim()); $('#s-kind').innerHTML = k ? `We'll test it as an <strong>${k === 'ios' ? 'iPhone app' : 'Android app'}</strong>.` : ''; $('#s-kind').hidden = !k; $('#s-where').hidden = !!k; return k; };
   $('#s-link').oninput = () => { s.link = $('#s-link').value; kind(); }; $('#s-name').oninput = () => { s.name = $('#s-name').value; }; kind();
   $$('[data-where]').forEach((b) => b.onclick = () => { s.where = b.dataset.where; $$('[data-where]').forEach((x) => x.setAttribute('aria-pressed', x === b)); });
   $('#s-back').onclick = () => go('find');
-  $('#s-manual').onsubmit = (ev) => {
-    ev.preventDefault(); const name = $('#s-name').value.trim(); const link = withHttps($('#s-link').value).replace(/^http:/i, 'https:');
+  const look = wireLook({ box: $('#s-look'), link: $('#s-link'), name: $('#s-name'), x: s.look ||= {}, save });
+  $('#s-manual').onsubmit = async (ev) => {
+    ev.preventDefault(); const b = $('#s-manual [type=submit]'); if (b.disabled) return;
+    b.disabled = true; const more = await look.settle(); if (!b.isConnected) return; b.disabled = false;
+    const name = $('#s-name').value.trim(); const link = withHttps($('#s-link').value).replace(/^http:/i, 'https:');
     [$('#s-name'), $('#s-link')].forEach(clearError);
-    if (!/^https:\/\/[^\s./]+(\.[^\s./]+)*\.[^\s./]{2,}(\/\S*)?$/i.test(link)) fieldError($('#s-link'), 'Add a link to your app, such as yourapp.com.');
+    if (!FULL_LINK.test(link)) fieldError($('#s-link'), 'Add a link to your app, such as yourapp.com.');
     if (!name) fieldError($('#s-name'), 'Give your app a name.');
-    if ($('.err')) return;
-    setApp({ name, link, platform: kind() || s.where || 'web_mobile', category: '', icon: null }); s.manual = true; go('what');
+    if ($('.err') || more) return; // more: what we found has only just appeared, so they see it first
+    const where = s.where || 'any'; const store = kind();
+    setApp({ name, link, platform: store || (where === 'any' ? 'web_mobile' : where), category: '', icon: null, ...(!store && where === 'any' ? { any_device: true } : {}), ...lookAnswers(s.look, link) }); s.manual = true; go('what');
   };
   if (s.linkErr) { fieldError($('#s-link'), s.linkErr); delete s.linkErr; }
 }
@@ -186,7 +236,7 @@ function startTest(ctx, editing = false, focus = '') {
       <div class="field"><label for="s-cat">Category</label><select id="s-cat" aria-describedby="s-cat-h">${cat ? '' : '<option value="" selected disabled>Choose a category</option>'}${CATEGORIES.map((c) => `<option ${c === cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <p class="hint" id="s-cat-h">${s.cat ? '' : cat ? 'We picked this for you. ' : 'We couldn\'t tell from your line, so please choose one. '}${openCats ? '' : 'People who build in the same category never test your app.'}</p>${openCats ? sameField('s', !!s.same) : ''}</div>
       ${listedField('s', s.listed !== false)}${siteField('s', !!s.offSite, !!s.same)}
-      <details ${s.login ? 'open' : ''}><summary><strong>Does it need a login?</strong></summary><div class="field"><label for="s-login">A test login, never a real one</label><input id="s-login" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="test@example.com / a made-up password" value="${esc(s.login || '')}"><p class="hint">Testers see it with the main job.</p></div></details></section>
+      ${/* a website's sign-in is asked for with its link */ s.app.platform.startsWith('web_') && !s.login ? '' : `<details ${s.login ? 'open' : ''}><summary><strong>Does it need a login?</strong></summary><div class="field"><label for="s-login">A test login, never a real one</label><input id="s-login" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="test@example.com / a made-up password" value="${esc(s.login || '')}"><p class="hint">Testers see it with the main job.</p></div></details>`}</section>
       <div id="s-warn" aria-live="polite"></div>
       <div class="row start-go"><button type="submit">Use this test</button><button type="button" class="link" id="s-back">Back</button></div></form>`);
   autoGrow(main);
@@ -204,9 +254,9 @@ function startTest(ctx, editing = false, focus = '') {
   if ($('#s-same')) $('#s-same').onchange = () => { s.same = $('#s-same').checked; save(); };
   wireSite('s', (off) => { s.offSite = off; save(); });
   $('#s-listed').onchange = () => { s.listed = $('#s-listed').checked; save(); };
-  $('#s-login').oninput = () => { s.login = $('#s-login').value; save(); };
+  if ($('#s-login')) $('#s-login').oninput = () => { s.login = $('#s-login').value; save(); };
   // Screen by screen, as testers get it: with the added steps, the price and any test login as they stand now.
-  $('#preview-test').onclick = () => previewTest({ name, about: `${kindLabel(s.app)} · about 15 minutes`, link: s.app.link, script: freeScript(name, startPayload(s).goal, startSteps(s), s.price || '') });
+  $('#preview-test').onclick = () => previewTest({ name, about: `${kindLabel(s.app)} · about 15 minutes`, link: s.app.link, note: s.app.entry_note, script: freeScript(name, startPayload(s).goal, startSteps(s), s.price || '') });
   $('#s-back').onclick = () => go('what');
   if (editing) {
     const input = $('#s-goal'); const pass = botCheck($('#s-edit'), 'start', inside ? null : key, true); const settled = new Set([goal]);

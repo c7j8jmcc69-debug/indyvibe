@@ -205,6 +205,7 @@ input:disabled, textarea:disabled, select:disabled { background: var(--line); co
 .start-brand { display: flex; align-items: center; gap: 8px; font: 800 1.25rem var(--display); }
 .start-steps { display: grid; gap: 8px; } .start .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .start-h { font: 600 1rem var(--font); letter-spacing: 0; margin: 0 0 10px; } .start-go { gap: 16px; } #s-find { gap: 4px; }
+.start-look { display: grid; gap: 24px; margin-top: 24px; } .start-look .hint, .start-look .field { margin-bottom: 0; } .start-look .pick .hint { margin-top: 8px; } .start-look:empty { display: none; } .guide details { margin-bottom: 16px; } .brief-notes { display: grid; gap: 12px; margin: 16px 0 24px; } .brief-notes p { margin-bottom: 0; } .from-builder { white-space: pre-line; overflow-wrap: anywhere; margin: 4px 0 0; }
 .start-search { display: flex; gap: 10px; } .start-search input { flex: 1; min-width: 0; } .start-search button { flex: none; }
 .start-found { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .start-found button { width: 100%; text-align: left; background: var(--card); color: var(--ink); border: 1px solid var(--box-line); border-radius: 12px; padding: 12px 14px; gap: 14px; font-weight: 400; } .start-found button:hover { border-color: var(--ink); }
