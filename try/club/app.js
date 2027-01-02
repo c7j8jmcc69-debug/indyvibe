@@ -76,7 +76,7 @@ const listedField = (id, on) => `<div class="field"><label class="check"><input 
   <p class="hint" id="${id}-listed-h">They see its name, logo, one line and category, never its link. ${openCats ? 'They' : 'People who build in the same category never see it. The rest'} can say they'd test it, and you see how many.</p></div>`;
 // Under the category. New apps start open to everyone; an app added before this keeps the old promise until its builder unticks it.
 const sameField = (id, on) => `<label class="check"><input type="checkbox" id="${id}-same" ${on ? 'checked' : ''} aria-describedby="${id}-same-h"> <span>Hide it from people who build in the same category</span></label>
-  <p class="hint" id="${id}-same-h">With this off, more people can test your app. With it on, possible rivals in your category can't see it.</p>`;
+  <p class="hint" id="${id}-same-h">With this off, more people can test your app. With it on, possible rivals in your category can't see it. "Other" doesn't count as a category here.</p>`;
 
 // Our public home page shows apps up for testing unless their builder says no. An app hidden from its own category is never there, so the box is ticked for them.
 const siteField = (id, off, hidden) => (!siteOn ? '' : `<div class="field"><label class="check"><input type="checkbox" id="${id}-site" ${off || hidden ? 'checked' : ''} ${hidden ? 'disabled' : ''} data-off="${off ? 1 : ''}" aria-describedby="${id}-site-h"> <span>Don't show it on our website</span></label>
