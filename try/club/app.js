@@ -16,14 +16,21 @@ const onLaptop = (app) => app.platform === 'web_desktop' || (!!app.any_device &&
 const dueLine = (a) => (a.status !== 'claimed' || a.start_by >= a.submit_by ? `Send it by ${fmtDate(a.submit_by)}`
   : onLaptop(a.app) ? `Start recording by ${fmtDate(a.start_by)} and send it by ${fmtDate(a.submit_by)}` : `Upload your recording by ${fmtDate(a.start_by)}`);
 const mb = (b) => `${(b / 1048576).toFixed(1)} MB`;
-// "iPhone18,2" or a full user-agent string mean nothing to a builder: show the device or browser by name.
-function deviceLabel(info) {
-  if (!info) return '';
-  if (info.model) return /^iPhone/.test(info.model) ? 'iPhone' : /^iPad/.test(info.model) ? 'iPad' : info.model;
-  const ua = String(info.browser || '');
-  const name = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
-  const os = /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /CrOS/.test(ua) ? 'Chromebook' : /Linux/.test(ua) ? 'Linux' : '';
-  return [name, os && `on ${os}`].filter(Boolean).join(' ') + (/simulated capture/.test(ua) ? ', simulated' : '');
+// What this device is, in a word, for the builder's results. Never a model or a version.
+function deviceKind() {
+  const ua = navigator.userAgent;
+  if (/iPhone|iPod/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
+  return /Android/.test(ua) ? 'Android' : /CrOS/.test(ua) ? 'Chromebook' : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : '';
+}
+// How a test was made, for its builder. An uploaded video may have been recorded on another device, so it only says where it came from.
+const DEVICE_NAMES = { iPhone: 'an iPhone', iPad: 'an iPad', Android: 'an Android device', Mac: 'a Mac', Windows: 'a Windows computer', Chromebook: 'a Chromebook', Linux: 'a Linux computer' };
+function madeOn(rec) {
+  if (rec.path === 'ios') return 'recorded on iPhone';
+  const d = rec.device_info || {}; const on = Object.hasOwn(DEVICE_NAMES, d.os || '') ? DEVICE_NAMES[d.os] : '';
+  if (rec.path !== 'browser') return on ? `uploaded from ${on}` : 'recorded and uploaded';
+  const browser = /^(Google Chrome|Chrome|Microsoft Edge|Firefox|Safari|Brave|Opera)\b/.exec(d.browser || '')?.[1].replace(/^(Google|Microsoft) /, '') || '';
+  return on ? `recorded on ${on}${browser ? ` in ${browser}` : ''}` : 'recorded in the browser';
 }
 function autoGrow(root = document) {
   if (CSS.supports('field-sizing', 'content')) return;
@@ -1100,7 +1107,7 @@ function resultCard(a, tasks, script, r1, folded = false) { // r1: a free first 
   return `<section class="card" id="res-${a.id}" aria-labelledby="h-${a.id}" ${folded ? 'hidden' : ''}>
     <div class="row spread"><h2 id="h-${a.id}">${esc(a.tester_name)}'s test</h2>${chip(a.status)}</div>
     ${a.tester_about ? `<p class="small">About ${esc(a.tester_name)}: ${esc(a.tester_about)}</p>` : ''}
-    <p class="small muted">${fmtTime(rec.duration_ms)} long · recorded ${rec.path === 'ios' ? 'on iPhone' : rec.path === 'browser' ? 'in the browser' : 'and uploaded'}${deviceLabel(rec.device_info) && !(rec.path === 'ios' && deviceLabel(rec.device_info) === 'iPhone') ? ` (${esc(deviceLabel(rec.device_info))})` : ''} · ${stuck.length ? `<strong>got stuck ${stuck.length} time${stuck.length > 1 ? 's' : ''}</strong>` : 'never pressed "I\'m stuck"'}</p>
+    <p class="small muted">${fmtTime(rec.duration_ms)} long · ${esc(madeOn(rec))} · ${stuck.length ? `<strong>got stuck ${stuck.length} time${stuck.length > 1 ? 's' : ''}</strong>` : 'never pressed "I\'m stuck"'}</p>
     <video id="v-${a.id}" controls playsinline preload="${folded ? 'none' : 'metadata'}" src="sample-test.mp4"></video>
     ${a.tell ? `<p class="small" id="pl-${a.id}">${esc(playedLine(a))}</p>` : ''}
     <div class="timeline" id="tl-${a.id}" aria-label="Tasks on the timeline"></div>
@@ -1443,7 +1450,7 @@ async function viewDoTest(m, params) {
         <li>Stop before paying, and don't name other people.</li></ul>
       <p class="row small quiet"><button class="link" id="giveback">Give this test back</button><button class="link" id="rep">Report this app</button></p></section>
     <section class="card stack"><div class="row" style="flex-wrap:nowrap"><img class="mascot" src="indy-headphones.webp" width="272" height="400" alt="" style="width:48px"><h2 style="margin:0">${isLaptopTest ? 'Before you record' : 'Before you start'}</h2></div>
-      <p class="note small"><strong>Its builder gets your screen recording, your voice and your first name.</strong> Recordings can show personal things on your screen.${a.app.fix_list ? ' AI turns what you say into a list of what to fix.' : ''}</p>
+      <p class="note small"><strong>Its builder gets your screen recording, your voice and your first name,</strong> and sees what type of device you used. Recordings can show personal things on your screen.${a.app.fix_list ? ' AI turns what you say into a list of what to fix.' : ''}</p>
       <div class="note small"><strong>Stay safe</strong><ul class="tight">
         <li>${native ? 'Only install the app from the link we give you. Never install anything else it asks for.' : 'Never install anything from the website, even if it says you need to.'}</li>
         <li>Say no if it asks for your contacts, photos, location, a VPN or device management, unless a task clearly needs it.</li>
@@ -1670,7 +1677,7 @@ async function viewDoTest(m, params) {
         const res = await api(`/api/recordings/${r.recordingId}/complete`, { method: 'POST', body: {
           sound_pieces: pieces, duration_ms: r.durationMs, start_offset_ms: 0, voice_share: r.voiceShare, markers,
           answers: { expected_price: exp.value, value: $('#val')?.value || '', final: $('#fin').value },
-          device_info: { browser: `${ua}${simulated ? ' (simulated capture)' : ''}`, format: r.mime || r.blob.type } } });
+          device_info: { os: deviceKind(), browser: `${ua}${simulated ? ' (simulated capture)' : ''}`, format: r.mime || r.blob.type } } });
         if (res.fix_list) stepFixes(r.recordingId);
         window.scrollTo(0, 0);
         leaving = null; save({});
