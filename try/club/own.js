@@ -308,7 +308,7 @@ async function viewGo(m, params) {
         stop = () => { left.abort(); if (up) up.cancelled = true; done(); cleanup = null; }; cleanup = () => stop();
         const bar = $('#up-bar'); const say = { set textContent(x) { if (!gone()) $('#up-state').textContent = x; } }; $('#up-again').hidden = true;
         try {
-          lock = await navigator.wakeLock?.request('screen').catch(() => null); if (gone()) { done(); return; } // a phone that locks its screen pauses the page
+          lock = await keepAwake(); if (gone()) { done(); return; } // a phone that locks its screen pauses the page
           const f = await smallerVideo(r.original, { bar, text: say, signal: left.signal }); if (gone()) return;
           const { part_size } = await api(`${at()}/upload`, { method: 'POST', body: { path: 'file', mime: f.type || (/\.mov$/i.test(f.name || '') ? 'video/quicktime' : 'video/mp4') } }); if (gone()) return;
           say.textContent = 'Keep this page open. Answer the questions while you wait.';

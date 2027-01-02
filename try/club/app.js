@@ -198,6 +198,13 @@ let cleanup = null;
 // something to upload: the smaller file, or the original if shrinking isn't possible or fails. People can't skip it: full-size videos are too big.
 // If a phone runs out of memory it reloads the page, so after two tries in a row that never finished the next one skips shrinking.
 // One isn't enough: reloading the page once would then be a way round it.
+// Keeps the screen on. Browsers let go of this when someone leaves the page, so ask again when they're back.
+async function keepAwake() {
+  let lock = null; let over = false;
+  const ask = async () => { if (over || document.visibilityState !== 'visible') return; const got = await navigator.wakeLock?.request('screen').catch(() => null); if (over) got?.release?.().catch(() => {}); else lock = got; };
+  document.addEventListener('visibilitychange', ask); await ask();
+  return { release: async () => { over = true; document.removeEventListener('visibilitychange', ask); await lock?.release?.(); } };
+}
 const shrinkCache = new WeakMap();
 const fullSize = new WeakMap(); // why a video is going up full size, shown to the tester and never sent to us
 async function smallerVideo(file, { bar, text, signal }) {
@@ -208,15 +215,18 @@ async function smallerVideo(file, { bar, text, signal }) {
   fullSize.delete(file);
   if (unfinished >= 2) { flag.set(null); fullSize.set(file, 'the page closed twice while trying'); return file; }
   const stop = new AbortController(); signal.addEventListener('abort', () => stop.abort(), { once: true });
-  const t0 = Date.now();
-  text.textContent = 'Making the video smaller, so it uploads faster. Keep this page open.';
+  let t0 = Date.now(); const stay = HANDHELD ? 'Don\'t switch apps or lock the screen, or it starts again.' : 'Keep this page open.';
+  text.textContent = `Making the video smaller, so it uploads faster. ${stay}`;
   flag.set(String(unfinished + 1));
   try {
     const { shrinkVideo } = await import('/shrink.mjs');
-    const small = await shrinkVideo(file, { signal: stop.signal, onGiveUp: (why) => fullSize.set(file, why), onProgress: (p) => {
+    const small = await shrinkVideo(file, { signal: stop.signal, onGiveUp: (why) => fullSize.set(file, why), onRestart: () => {
+      if (signal.aborted) return;
+      t0 = Date.now(); bar.style.width = '0%'; text.textContent = `You left this page, so we're making the video smaller again from the start. ${stay}`;
+    }, onProgress: (p) => {
       if (signal.aborted) return;
       const mins = p > 0.03 ? Math.ceil(((Date.now() - t0) / p) * (1 - p) / 60000) : 0;
-      bar.style.width = `${p * 100}%`; text.textContent = `Making the video smaller: ${Math.round(p * 100)}%.${mins ? ` About ${mins} minute${mins === 1 ? '' : 's'} left.` : ''} Keep this page open.`;
+      bar.style.width = `${p * 100}%`; text.textContent = `Making the video smaller: ${Math.round(p * 100)}%.${mins ? ` About ${mins} minute${mins === 1 ? '' : 's'} left.` : ''} ${stay}`;
     } });
     if (small) shrinkCache.set(file, small);
     return small || file;
@@ -1654,7 +1664,7 @@ async function viewDoTest(m, params) {
         const bar = $('#up-bar'); const say = { set textContent(t) { if (!gone()) $('#up-state').textContent = $('#send-state').textContent = t; } }; // also beside Send, where they'll end up
         $('#up-again').hidden = true; r.recordingId = null;
         try {
-          lock = await navigator.wakeLock?.request('screen').catch(() => null); if (gone()) { done(); return; } // a phone that locks its screen pauses the page
+          lock = await keepAwake(); if (gone()) { done(); return; } // a phone that locks its screen pauses the page
           const f = await smallerVideo(r.original, { bar, text: say, signal: left.signal });
           if (gone()) return;
           const why = fullSize.get(r.original); $('#up-info').textContent = `${fmtTime(r.durationMs)} · ${mb(f.size)}${why ? `. We couldn't make this video smaller, so it's uploading full size (${why}).` : ''}`;

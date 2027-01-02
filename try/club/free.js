@@ -136,7 +136,7 @@ function freeUpload(t, r) {
     const show = (n) => { const p = Math.min(100, Math.round((n / f.size) * 100)); if (gone) return; $('#fprog i').style.width = `${p}%`; $('.progress').setAttribute('aria-valuenow', p); $('#fptext').textContent = `${p}% of ${mb(f.size)}. Keep this page open.`; };
     try {
       show(0);
-      lock = await navigator.wakeLock?.request('screen').catch(() => null);
+      lock = await keepAwake();
       if (r) await api(base, { method: 'PUT', body: { marks: r.marks } });
       f = await smallerVideo(original, { bar: $('#fprog i'), text: $('#fptext'), signal: left.signal }); if (gone) return;
       const duration = await videoDuration(f);
