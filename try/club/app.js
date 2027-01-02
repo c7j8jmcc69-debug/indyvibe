@@ -199,12 +199,17 @@ let cleanup = null;
 // If a phone runs out of memory it reloads the page, so after two tries in a row that never finished the next one skips shrinking.
 // One isn't enough: reloading the page once would then be a way round it.
 // Keeps the screen on. Browsers let go of this when someone leaves the page, so ask again when they're back.
+// Safari only says yes just after a tap, and choosing a video takes too long for that to count (owner's iPhone slept, 2 Jan 2027).
+// Once it has said yes it keeps saying yes until the page reloads, so ask on the tap that opens the video picker (below).
+// If it still says no, every later tap asks again.
+const askAwake = async () => (await navigator.wakeLock?.request('screen').catch(() => null)) || null;
 async function keepAwake() {
   let lock = null; let over = false;
-  const ask = async () => { if (over || document.visibilityState !== 'visible') return; const got = await navigator.wakeLock?.request('screen').catch(() => null); if (over) got?.release?.().catch(() => {}); else lock = got; };
-  document.addEventListener('visibilitychange', ask); await ask();
-  return { release: async () => { over = true; document.removeEventListener('visibilitychange', ask); await lock?.release?.(); } };
+  const ask = async () => { if (over || document.visibilityState !== 'visible' || (lock && !lock.released)) return; const got = await askAwake(); if (over || (lock && !lock.released)) got?.release?.().catch(() => {}); else lock = got; };
+  document.addEventListener('visibilitychange', ask); document.addEventListener('click', ask, true); await ask();
+  return { release: async () => { over = true; document.removeEventListener('visibilitychange', ask); document.removeEventListener('click', ask, true); await lock?.release?.(); } };
 }
+document.addEventListener('click', (e) => { if (e.target.matches?.('input[type="file"][accept^="video"]')) askAwake().then((l) => l?.release?.()).catch(() => {}); }, true);
 const shrinkCache = new WeakMap();
 const fullSize = new WeakMap(); // why a video is going up full size, shown to the tester and never sent to us
 async function smallerVideo(file, { bar, text, signal }) {
@@ -220,9 +225,9 @@ async function smallerVideo(file, { bar, text, signal }) {
   flag.set(String(unfinished + 1));
   try {
     const { shrinkVideo } = await import('/shrink.mjs');
-    const small = await shrinkVideo(file, { signal: stop.signal, onGiveUp: (why) => fullSize.set(file, why), onRestart: () => {
+    const small = await shrinkVideo(file, { signal: stop.signal, onGiveUp: (why) => fullSize.set(file, why), onRestart: (left) => {
       if (signal.aborted) return;
-      t0 = Date.now(); bar.style.width = '0%'; text.textContent = `You left this page, so we're making the video smaller again from the start. ${stay}`;
+      t0 = Date.now(); bar.style.width = '0%'; text.textContent = `${left ? 'You left this page' : 'That stopped partway'}, so we're making the video smaller again from the start. ${stay}`;
     }, onProgress: (p) => {
       if (signal.aborted) return;
       const mins = p > 0.03 ? Math.ceil(((Date.now() - t0) / p) * (1 - p) / 60000) : 0;
